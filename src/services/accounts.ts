@@ -20,16 +20,24 @@ function rows<T>(res: { data: T[] | null; error: unknown }): T[] {
 
 // ---------------------------------------------------------------- compte
 
-export async function signIn(email: string, password: string) {
-  const { error } = await requireSupabase().auth.signInWithPassword({ email: email.trim(), password })
+export async function signIn(email: string, password: string, captchaToken?: string | null) {
+  const { error } = await requireSupabase().auth.signInWithPassword({
+    email: email.trim(),
+    password,
+    ...(captchaToken ? { options: { captchaToken } } : {}),
+  })
   if (error) throw error
 }
 
-export async function signUp(input: { email: string; password: string; displayName: string; invite: string }) {
+/** Sans code d'invitation, le compte est créé « en attente » jusqu'à sa validation par un admin. */
+export async function signUp(input: { email: string; password: string; displayName: string; invite: string; captchaToken?: string | null }) {
   const { data, error } = await requireSupabase().auth.signUp({
     email: input.email.trim(),
     password: input.password,
-    options: { data: { invite: input.invite, display_name: input.displayName.trim() } },
+    options: {
+      data: { invite: input.invite, display_name: input.displayName.trim() },
+      ...(input.captchaToken ? { captchaToken: input.captchaToken } : {}),
+    },
   })
   if (error) throw error
   return { needsConfirmation: !data.session }
@@ -39,8 +47,8 @@ export async function signOut() {
   await requireSupabase().auth.signOut()
 }
 
-export async function requestPasswordReset(email: string, redirectTo: string) {
-  const { error } = await requireSupabase().auth.resetPasswordForEmail(email.trim(), { redirectTo })
+export async function requestPasswordReset(email: string, redirectTo: string, captchaToken?: string | null) {
+  const { error } = await requireSupabase().auth.resetPasswordForEmail(email.trim(), { redirectTo, ...(captchaToken ? { captchaToken } : {}) })
   if (error) throw error
 }
 
@@ -198,7 +206,23 @@ export async function saveNote(teacherId: string, surah: number, ayah: number, c
 
 // ---------------------------------------------------------------- admin
 
-export type UserRow = { id: string; email: string; display_name: string; role: AppRole; created_at: string; last_sign_in_at: string | null }
+export type PendingUser = { id: string; email: string; display_name: string; created_at: string }
+
+export async function adminPendingUsers(): Promise<PendingUser[]> {
+  return check(await requireSupabase().rpc('admin_pending_users')) as PendingUser[]
+}
+
+export async function adminApproveUser(target: string, role: AppRole, classId: string | null) {
+  check(await requireSupabase().rpc('admin_approve_user', { target, new_role: role, ...(classId ? { class_id: classId } : {}) }))
+  invalidate('admin')
+}
+
+export async function adminRejectUser(target: string) {
+  check(await requireSupabase().rpc('admin_reject_user', { target }))
+  invalidate('admin')
+}
+
+export type UserRow ={ id: string; email: string; display_name: string; role: AppRole; created_at: string; last_sign_in_at: string | null }
 
 export async function adminListUsers(): Promise<UserRow[]> {
   return check(await requireSupabase().rpc('admin_list_users')) as UserRow[]

@@ -1,4 +1,4 @@
-import { Copy, Plus, Trash2 } from 'lucide-react'
+import { Check, Copy, Plus, Trash2, X } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Badge } from '@/components/ui/badge'
@@ -12,7 +12,18 @@ import { useAuth } from '@/features/auth/store'
 import { Choice } from '@/features/ui/Choice'
 import { Field, inputClass, Notice, PageShell } from '@/features/ui/PageShell'
 import { useQuery } from '@/lib/query'
-import { adminListUsers, adminSetRole, createStaffInvitation, deleteStaffInvitation, listStaffInvitations } from '@/services/accounts'
+import {
+  adminApproveUser,
+  adminListUsers,
+  adminPendingUsers,
+  adminRejectUser,
+  adminSetRole,
+  createStaffInvitation,
+  deleteStaffInvitation,
+  listClasses,
+  listStaffInvitations,
+  type PendingUser,
+} from '@/services/accounts'
 import type { AppRole } from '@/services/supabase'
 
 const ROLES: readonly AppRole[] = ['student', 'teacher', 'admin']
@@ -23,6 +34,7 @@ export function AdminPage() {
   const { t } = useTranslation('account')
   return (
     <PageShell title={t('admin.title')} wide>
+      <PendingRequests />
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <Invitations />
         <Users />
@@ -177,5 +189,105 @@ function Users() {
         )}
       </CardContent>
     </Card>
+  )
+}
+
+/** Inscriptions sans invitation en attente : valider (avec rôle et classe) ou refuser. */
+function PendingRequests() {
+  const { t } = useTranslation('account')
+  const pending = useQuery('admin:pending', adminPendingUsers)
+  const classes = useQuery('classes:mine', listClasses)
+  const [error, setError] = useState<string | null>(null)
+  if (pending.status === 'ready' && pending.value.length === 0) return null
+  return (
+    <Card className="border-gold">
+      <CardHeader>
+        <CardTitle>{t('admin.pending')}</CardTitle>
+        <CardDescription>{t('admin.pendingHint')}</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        {error && <Notice tone="error">{error}</Notice>}
+        {pending.status === 'error' && <Notice tone="error">{errorMessage(t, pending.error)}</Notice>}
+        {pending.status === 'ready' && (
+          <ul className="flex flex-col divide-y divide-border">
+            {pending.value.map((u) => (
+              <PendingRow key={u.id} user={u} classes={classes.status === 'ready' ? classes.value : []} onError={setError} />
+            ))}
+          </ul>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+function PendingRow({
+  user,
+  classes,
+  onError,
+}: {
+  user: PendingUser
+  classes: { id: string; name: string }[]
+  onError: (e: string | null) => void
+}) {
+  const { t } = useTranslation('account')
+  const [role, setRole] = useState<AppRole>('student')
+  const [classId, setClassId] = useState('none')
+  const run = async (fn: () => Promise<void>) => {
+    onError(null)
+    try {
+      await fn()
+    } catch (err) {
+      onError(errorMessage(t, err))
+    }
+  }
+  return (
+    <li className="flex flex-wrap items-center gap-2 py-2">
+      <div className="min-w-0 flex-1">
+        <p className="truncate font-medium">{user.display_name}</p>
+        <p className="truncate text-xs text-muted-foreground">
+          {user.email} · {t('admin.since', { date: dateFmt.format(new Date(user.created_at)) })}
+        </p>
+      </div>
+      <Select value={role} onValueChange={(v) => setRole(v as AppRole)}>
+        <SelectTrigger className="w-32" aria-label={t('admin.role')}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {ROLES.map((r) => (
+            <SelectItem key={r} value={r}>
+              {t(`roles.${r}`)}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {role === 'student' && (
+        <Select value={classId} onValueChange={setClassId}>
+          <SelectTrigger className="w-40" aria-label={t('admin.class')}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="none">{t('admin.noClass')}</SelectItem>
+            {classes.map((c) => (
+              <SelectItem key={c.id} value={c.id}>
+                {c.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
+      <Button size="sm" onClick={() => void run(() => adminApproveUser(user.id, role, role === 'student' && classId !== 'none' ? classId : null))}>
+        <Check /> {t('admin.approve')}
+      </Button>
+      <Button
+        size="sm"
+        variant="ghost"
+        className="text-destructive"
+        onClick={() => {
+          if (confirm(t('admin.rejectConfirm', { email: user.email }))) void run(() => adminRejectUser(user.id))
+        }}
+      >
+        <X /> {t('admin.reject')}
+      </Button>
+    </li>
   )
 }

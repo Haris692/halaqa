@@ -10,6 +10,7 @@ import { useAsync } from '@/lib/useAsync'
 import { checkInvite, joinClass, signUp } from '@/services/accounts'
 import { errorMessage } from './errors'
 import { isStaff, useAuth } from './store'
+import { captchaEnabled, Turnstile } from './Turnstile'
 
 export const MIN_PASSWORD = 8
 
@@ -167,7 +168,8 @@ function JoinWithCode({ code }: { code: string }) {
   )
 }
 
-function SignUpForm({ code, busy, setBusy }: { code: string; busy: boolean; setBusy: (b: boolean) => void }) {
+/** Création du compte : avec un code d'invitation, ou sans (inscription ouverte, compte en attente). */
+export function SignUpForm({ code = '', busy, setBusy }: { code?: string; busy: boolean; setBusy: (b: boolean) => void }) {
   const { t } = useTranslation('account')
   const navigate = useNavigate()
   const [name, setName] = useState('')
@@ -176,6 +178,8 @@ function SignUpForm({ code, busy, setBusy }: { code: string; busy: boolean; setB
   const [adult, setAdult] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirm, setConfirm] = useState(false)
+  const [captcha, setCaptcha] = useState<string | null>(null)
+  const [captchaReset, setCaptchaReset] = useState(0)
 
   useEffect(() => {
     setError(null)
@@ -189,11 +193,12 @@ function SignUpForm({ code, busy, setBusy }: { code: string; busy: boolean; setB
     }
     setBusy(true)
     try {
-      const { needsConfirmation } = await signUp({ email, password, displayName: name, invite: code })
+      const { needsConfirmation } = await signUp({ email, password, displayName: name, invite: code, captchaToken: captcha })
       if (needsConfirmation) setConfirm(true)
       else navigate('/compte?bienvenue=1', { replace: true })
     } catch (err) {
       setError(errorMessage(t, err))
+      setCaptchaReset((n) => n + 1)
     } finally {
       setBusy(false)
     }
@@ -225,8 +230,9 @@ function SignUpForm({ code, busy, setBusy }: { code: string; busy: boolean; setB
         <input type="checkbox" className="mt-1 size-4 accent-[var(--color-green-deep)]" checked={adult} onChange={(e) => setAdult(e.target.checked)} required />
         <span>{t('join.adult')}</span>
       </label>
+      <Turnstile onToken={setCaptcha} resetKey={captchaReset} />
       {error && <Notice tone="error">{error}</Notice>}
-      <Button type="submit" size="touch" disabled={busy || !adult}>
+      <Button type="submit" size="touch" disabled={busy || !adult || (captchaEnabled && !captcha)}>
         {t('join.create')}
       </Button>
     </form>

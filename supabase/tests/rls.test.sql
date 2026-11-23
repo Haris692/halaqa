@@ -35,8 +35,8 @@ select throws_ok($$ select pg_temp.signup(gen_random_uuid(), 'x@test.fr', 'PROFC
   'P0001', 'invitation_invalide', 'invitation de prof à usage unique');
 select throws_ok($$ select pg_temp.signup(gen_random_uuid(), 'y@test.fr', 'EXPIRED001', 'Expirée') $$,
   'P0001', 'invitation_invalide', 'invitation expirée refusée');
-select throws_ok($$ select pg_temp.signup(gen_random_uuid(), 'z@test.fr', '', 'Sans code') $$,
-  'P0001', 'invitation_invalide', 'inscription sans invitation refusée');
+select lives_ok($$ select pg_temp.signup(gen_random_uuid(), 'z@test.fr', '', 'Sans code') $$,
+  'inscription sans invitation : compte créé, en attente de validation (voir signup.test.sql)');
 
 -- Les profs créent leurs classes.
 select pg_temp.act_as('00000000-0000-0000-0000-0000000000a1');
@@ -123,7 +123,7 @@ select pg_temp.act_as_admin_db();
 
 -- ---------------------------------------------------------------- admin
 select pg_temp.act_as('00000000-0000-0000-0000-0000000000ad');
-select is((select count(*)::int from public.admin_list_users() where email like '%@test.fr'), 6, 'admin : liste tous les comptes');
+select is((select count(*)::int from public.admin_list_users() where email like '%@test.fr'), 7, 'admin : liste tous les comptes (dont celui en attente)');
 select lives_ok($$ select public.admin_set_role('00000000-0000-0000-0000-000000000003', 'teacher') $$, 'admin : change un rôle');
 select pg_temp.act_as('00000000-0000-0000-0000-000000000001');
 select throws_ok($$ select * from public.admin_list_users() $$, '42501', null, 'élève : pas d''accès à la liste des comptes');

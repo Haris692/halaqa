@@ -12,6 +12,7 @@ export function errorMessage(t: TFunction, error: unknown): string {
   if (code === 'email_address_invalid' || /email address .* is invalid/i.test(msg)) return t('account:errors.email')
   // Le déclencheur d'inscription refuse les codes invalides : auth renvoie alors une erreur générique.
   if (/invitation_invalide|database error saving new user/i.test(msg)) return t('account:errors.invite')
+  if (code === 'captcha_failed' || /captcha/i.test(msg)) return t('account:errors.captcha')
   if (/reserve_aux_eleves/.test(msg)) return t('account:errors.studentsOnly')
   if (/seance_fermee/.test(msg)) return t('account:errors.sessionClosed')
   if (/salle_pleine/.test(msg)) return t('account:errors.roomFull')

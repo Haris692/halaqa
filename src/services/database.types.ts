@@ -343,14 +343,14 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "created_at": string,"display_name": string,"id": string,"role": Database["public"]['Enums']["app_role"]
+                    "approved": boolean,"approved_at": string | null,"created_at": string,"display_name": string,"id": string,"role": Database["public"]['Enums']["app_role"]
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"display_name": string,"id": string,"role"?: Database["public"]['Enums']["app_role"]
+                    "approved"?: boolean,"approved_at"?: string | null,"created_at"?: string,"display_name": string,"id": string,"role"?: Database["public"]['Enums']["app_role"]
                   }
                   Update: {
-                    "created_at"?: string,"display_name"?: string,"id"?: string,"role"?: Database["public"]['Enums']["app_role"]
+                    "approved"?: boolean,"approved_at"?: string | null,"created_at"?: string,"display_name"?: string,"id"?: string,"role"?: Database["public"]['Enums']["app_role"]
                   }
                   Relationships: [
                     
@@ -491,13 +491,27 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "admin_list_users":
+            "admin_approve_user":
+{ Args: { "class_id"?: string,"new_role"?: Database["public"]['Enums']["app_role"],"target": string }; Returns: undefined
+                           },
+"admin_list_users":
 { Args: Record<PropertyKey, never>; Returns: {
               "created_at": string,"display_name": string,"email": string,"id": string,"last_sign_in_at": string,"role": Database["public"]['Enums']["app_role"]
             }[]
                            },
+"admin_pending_users":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "created_at": string,"display_name": string,"email": string,"id": string
+            }[]
+                           },
+"admin_reject_user":
+{ Args: { "target": string }; Returns: undefined
+                           },
 "admin_set_role":
 { Args: { "new_role": Database["public"]['Enums']["app_role"],"target": string }; Returns: undefined
+                           },
+"approve_email":
+{ Args: { "class_code"?: string,"email": string,"new_role"?: Database["public"]['Enums']["app_role"] }; Returns: string
                            },
 "attends_session":
 { Args: { "target": string }; Returns: boolean

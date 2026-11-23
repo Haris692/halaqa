@@ -2,6 +2,7 @@ import { BarChart3, GraduationCap, LayoutDashboard, LogIn, ShieldCheck, UserRoun
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
+import { PendingNotice } from './PendingNotice'
 import { isStaff, useAuth } from './store'
 
 /** Bouton d'en-tête : « Se connecter » ou le nom du compte. Absent sans Supabase. */
@@ -34,6 +35,7 @@ export function AccountHomeLinks() {
   const { t: ts } = useTranslation('study')
   const profile = useAuth((s) => s.profile)
   if (!profile) return null
+  if (!profile.approved) return <PendingNotice />
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       {isStaff(profile) && (

@@ -32,7 +32,7 @@
     "sendReset": "Recevoir un lien par e-mail",
     "resetSent": "Si un compte existe pour cette adresse, un e-mail vient d'être envoyé. Pensez à regarder dans les indésirables.",
     "backToLogin": "Revenir à la connexion",
-    "noAccount": "Pas encore de compte ? L'inscription se fait sur invitation de votre professeur :",
+    "noAccount": "Pas encore de compte ?",
     "haveInvite": "j'ai un code d'invitation"
   },
   "join": {
@@ -151,7 +151,14 @@
     "expires": "expire le {{date}}",
     "revoke": "Supprimer l'invitation",
     "users": "Comptes",
-    "since": "inscrit le {{date}}"
+    "since": "inscrit le {{date}}",
+    "pending": "Inscriptions à valider",
+    "pendingHint": "Comptes créés sans invitation. Choisissez le rôle (et la classe pour un élève), puis validez ; ou refusez pour supprimer la demande.",
+    "class": "Classe",
+    "noClass": "Sans classe",
+    "approve": "Valider",
+    "reject": "Refuser",
+    "rejectConfirm": "Refuser et supprimer la demande de {{email}} ?"
   },
   "errors": {
     "credentials": "Adresse e-mail ou mot de passe incorrect.",
@@ -171,7 +178,8 @@
     "studentAbsent": "Cet élève n'est pas dans la séance.",
     "roomGone": "Cette salle vient d'être fermée : vous revenez en salle principale.",
     "video": "Le service de visio ne répond pas. Réessayez dans un instant ; si ça continue, prévenez votre professeur.",
-    "videoNotConfigured": "La visio n'est pas encore branchée sur ce site. Le plan, les salles, les mains levées et les annonces fonctionnent déjà."
+    "videoNotConfigured": "La visio n'est pas encore branchée sur ce site. Le plan, les salles, les mains levées et les annonces fonctionnent déjà.",
+    "captcha": "La vérification anti-robot a échoué ou a expiré. Recochez la case, puis réessayez."
   },
   "privacy": {
     "link": "Confidentialité",
@@ -199,5 +207,16 @@
         "text": "Vous pouvez modifier votre nom à tout moment et supprimer votre compte depuis « Mon compte » : toutes vos données sont alors effacées. Pour toute question, adressez-vous à votre professeur."
       }
     ]
+  },
+  "signup": {
+    "title": "Créer un compte",
+    "link": "créer un compte",
+    "heading": "Inscription",
+    "intro": "Ton compte sera activé après validation par l'équipe Halaqa. Si ton professeur t'a donné un lien d'invitation, utilise-le plutôt : ton compte sera actif tout de suite.",
+    "haveAccount": "Déjà un compte ?"
+  },
+  "pending": {
+    "title": "Compte en attente de validation",
+    "text": "Ton inscription est bien enregistrée. L'équipe Halaqa doit encore valider ton adresse : tu auras accès à ton espace dès que ce sera fait. Le lecteur du Coran reste utilisable en attendant."
   }
 }

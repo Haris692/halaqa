@@ -25,6 +25,14 @@ export function RequireAuth({ roles, children }: { roles?: readonly AppRole[]; c
   if (status === 'signedOut') {
     return <Navigate to={`/connexion?suite=${encodeURIComponent(location.pathname + location.search)}`} replace />
   }
+  // compte créé sans invitation, pas encore validé : seule la page « Mon compte » reste ouverte
+  if (profile && !profile.approved && location.pathname !== '/compte') {
+    return (
+      <PageShell title={t('pending.title')}>
+        <Notice>{t('pending.text')}</Notice>
+      </PageShell>
+    )
+  }
   if (roles && profile && !roles.includes(profile.role)) {
     return (
       <PageShell title={t('forbiddenTitle')}>

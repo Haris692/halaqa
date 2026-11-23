@@ -41,6 +41,8 @@ jobs:
           BASE_PATH: /${{ github.event.repository.name }}/
           # Projet Supabase (valeurs publiques, variables du dépôt). Absentes = lecteur sans comptes.
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          # Clé publique du widget Cloudflare Turnstile (anti-robot). Absente = pas de case.
+          VITE_TURNSTILE_SITE_KEY: ${{ vars.VITE_TURNSTILE_SITE_KEY }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
       # Repli SPA : les liens directs (/halaqa/lire/…) chargent l'application.
       - run: cp dist/index.html dist/404.html

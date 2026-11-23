@@ -17,6 +17,7 @@ const HighlightLab = lazy(() => import('@/labs/highlight/HighlightLab').then((m)
 const PenLab = lazy(() => import('@/labs/pen/PenLab').then((m) => ({ default: m.PenLab })))
 // Les écrans de comptes ne sont chargés que lorsqu'on les ouvre.
 const LoginPage = lazy(() => import('@/features/auth/LoginPage').then((m) => ({ default: m.LoginPage })))
+const SignupPage = lazy(() => import('@/features/auth/SignupPage').then((m) => ({ default: m.SignupPage })))
 const JoinPage = lazy(() => import('@/features/auth/JoinPage').then((m) => ({ default: m.JoinPage })))
 const AccountPage = lazy(() => import('@/features/auth/AccountPage').then((m) => ({ default: m.AccountPage })))
 const PrivacyPage = lazy(() => import('@/features/auth/PrivacyPage').then((m) => ({ default: m.PrivacyPage })))
@@ -48,6 +49,7 @@ export function App() {
         <Route path="/entrainement/sourate/:surah" element={<TrainingPage />} />
         <Route element={<Lazy />}>
           <Route path="/connexion" element={<LoginPage />} />
+          <Route path="/inscription" element={<SignupPage />} />
           <Route path="/rejoindre/:code?" element={<JoinPage />} />
           <Route path="/confidentialite" element={<PrivacyPage />} />
           <Route path="/compte" element={<RequireAuth><AccountPage /></RequireAuth>} />

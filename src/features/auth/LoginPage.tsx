@@ -9,6 +9,7 @@ import { requestPasswordReset, signIn } from '@/services/accounts'
 import { errorMessage } from './errors'
 import { safeNext } from './RequireAuth'
 import { useAuth } from './store'
+import { captchaEnabled, Turnstile } from './Turnstile'
 
 export function LoginPage() {
   const { t } = useTranslation('account')
@@ -21,6 +22,8 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null)
   const [forgot, setForgot] = useState(false)
   const [sent, setSent] = useState(false)
+  const [captcha, setCaptcha] = useState<string | null>(null)
+  const [captchaReset, setCaptchaReset] = useState(0)
 
   if (status === 'signedIn') return <Navigate to={next} replace />
   if (status === 'disabled') {
@@ -37,14 +40,16 @@ export function LoginPage() {
     setError(null)
     try {
       if (forgot) {
-        await requestPasswordReset(email, `${location.origin}${import.meta.env.BASE_URL.replace(/\/$/, '')}/compte`)
+        await requestPasswordReset(email, `${location.origin}${import.meta.env.BASE_URL.replace(/\/$/, '')}/compte`, captcha)
         setSent(true)
       } else {
-        await signIn(email, password)
+        await signIn(email, password, captcha)
       }
     } catch (err) {
       setError(errorMessage(t, err))
     } finally {
+      // un jeton anti-robot ne sert qu'une fois
+      setCaptchaReset((n) => n + 1)
       setBusy(false)
     }
   }
@@ -70,9 +75,10 @@ export function LoginPage() {
                 />
               </Field>
             )}
+            <Turnstile onToken={setCaptcha} resetKey={captchaReset} />
             {error && <Notice tone="error">{error}</Notice>}
             {sent && <Notice tone="success">{t('login.resetSent')}</Notice>}
-            <Button type="submit" size="touch" disabled={busy}>
+            <Button type="submit" size="touch" disabled={busy || (captchaEnabled && !captcha)}>
               {forgot ? t('login.sendReset') : t('login.submit')}
             </Button>
             <button
@@ -91,7 +97,11 @@ export function LoginPage() {
       </Card>
       <p className="text-sm text-muted-foreground">
         {t('login.noAccount')}{' '}
-        <Link to="/rejoindre" className="font-medium text-green-deep underline">
+        <Link to="/inscription" className="font-medium text-green-deep underline">
+          {t('signup.link')}
+        </Link>
+        {' · '}
+        <Link to="/rejoindre" className="underline">
           {t('login.haveInvite')}
         </Link>
       </p>

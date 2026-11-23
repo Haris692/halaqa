@@ -3,7 +3,7 @@
 Plateforme d'apprentissage du Coran en ligne : séances en direct, salles de travail, outils du professeur, travail entre les séances.
 Spécification : [prompt-claude-code-halaqa.md](prompt-claude-code-halaqa.md) · Architecture : [docs/architecture.md](docs/architecture.md).
 
-**État : phase 5 (entre les séances : espace élève, plan de la semaine, devoirs audio corrigés en différé, historique), en attente de validation.** Comptes rendus : [phase 0](docs/phase-0.md) · [phase 1](docs/phase-1.md) · [phase 2](docs/phase-2.md) · [phase 3](docs/phase-3.md) · [phase 4](docs/phase-4.md) · [phase 5](docs/phase-5.md).
+**État : phase 5 validée ; inscription ouverte avec validation des adresses (voir docs/serveur.md).** Comptes rendus : [phase 0](docs/phase-0.md) · [phase 1](docs/phase-1.md) · [phase 2](docs/phase-2.md) · [phase 3](docs/phase-3.md) · [phase 4](docs/phase-4.md) · [phase 5](docs/phase-5.md).
 Site de test : https://haris692.github.io/halaqa/
 
 ## Installation

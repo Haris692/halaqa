@@ -36,7 +36,7 @@ export function AccountPage() {
           <ProfileCard email={email} />
           <PasswordCard highlight={recovery} />
         </div>
-        {profile.role === 'student' && <MyClasses />}
+        {profile.role === 'student' && profile.approved && <MyClasses />}
       </div>
 
       <Card>

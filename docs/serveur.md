@@ -131,3 +131,33 @@ La base de développement reste celle du CLI (`npm run db:start`, ports 54321/54
 - Le PC doit rester allumé et connecté pour que les comptes fonctionnent.
 - Pas d'e-mails sortants : « mot de passe oublié » ne fonctionne pas encore. Un service SMTP gratuit (Brevo, Resend) se branche dans le `.env` du serveur.
 - Si Docker Desktop n'est pas réglé pour démarrer à l'ouverture de session, c'est `demarrer.ps1` qui le lance (plus lent d'environ une minute).
+
+## Comptes : inscription ouverte et validation (24/11/2026)
+
+- **Comptes supprimés** le 24/11/2026 : les 3 premiers (2 admins, 1 élève de test), avec « Classe de test ». La sauvegarde faite juste avant est dans `D:\halaqa-sauvegardes` (`halaqa-2026-11-23_1525.sql`).
+- **Inscription ouverte** sur `/inscription` : nom, adresse, mot de passe, case anti-robot.
+  - Le compte reste **en attente** tant qu'il n'est pas validé : il ne voit rien et ne peut rejoindre aucune classe.
+  - **Les liens d'invitation** (classe, prof, admin) restent valables : ils activent le compte tout de suite.
+- **Valider une adresse** sur le PC2.
+  - Indiquer le rôle (`student`, `teacher` ou `admin`). Pour un élève, on peut ajouter le code de sa classe (facultatif).
+  - Commande :
+    ```powershell
+    ssh -i $env:USERPROFILE\.ssh\halaqa_pc2 Haris@192.168.1.15 "wsl -d Ubuntu-24.04 -u root -- docker exec supabase-db psql -U postgres -tAc \"select public.approve_email('nom@exemple.fr', 'admin')\""
+    ```
+  - Une fois qu'un admin existe, il valide ou refuse lui-même les demandes : **Administration → Inscriptions à valider**.
+
+### Case anti-robot Cloudflare Turnstile
+
+- **Rôle** : elle protège l'inscription, la connexion et le « mot de passe oublié ».
+- **État** : elle est prête mais **inactive** tant que les clés ne sont pas fournies.
+
+Pour l'activer :
+1. Sur un compte Cloudflare (gratuit) → Turnstile : ajouter un widget pour le domaine `haris692.github.io`, en mode « Managed ».
+2. Récupérer la **clé du site** (publique) et la **clé secrète**.
+3. Mettre la clé du site dans la variable du dépôt GitHub `VITE_TURNSTILE_SITE_KEY`, puis redéployer le site.
+4. Dans `/opt/halaqa/docker/.env` du PC2, mettre `TURNSTILE_ENABLED=true` et `TURNSTILE_SECRET=<clé secrète>`, puis recréer le service `auth` :
+   ```bash
+   cd /opt/halaqa/docker && docker compose -p halaqa -f docker-compose.yml -f docker-compose.halaqa.yml up -d auth
+   ```
+
+**Faire les étapes 3 et 4 ensemble.** Si le serveur exige la case et que le site ne l'affiche pas, plus personne ne peut se connecter.
