@@ -22,6 +22,14 @@ import { useLive } from './store'
 
 const dateFmt = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })
 
+/** ISO → valeur d'un champ datetime-local (heure locale), ou ''. */
+function toLocalInput(iso: string | null): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`
+}
+
 /** Carte « Séances » de la page de classe (prof). */
 export function SessionsCard({ classId }: { classId: string }) {
   const { t } = useTranslation('live')
@@ -58,7 +66,11 @@ export function SessionsCard({ classId }: { classId: string }) {
               <li key={s.id} className="flex items-center gap-2 py-2">
                 <Link to={s.status === 'live' ? `/seance/${s.id}` : s.status === 'ended' ? `/seance/${s.id}/bilan` : `/prof/seance/${s.id}`} className="min-w-0 flex-1 rounded-md px-1 py-1 hover:bg-muted">
                   <p className="truncate font-medium">{s.title || t('sessions.untitled')}</p>
-                  <p className="text-xs text-muted-foreground">{dateFmt.format(new Date(s.started_at ?? s.created_at))}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {s.status === 'planned' && s.scheduled_at
+                      ? t('study:session.planned', { date: dateFmt.format(new Date(s.scheduled_at)) })
+                      : dateFmt.format(new Date(s.started_at ?? s.created_at))}
+                  </p>
                 </Link>
                 <StatusBadge status={s.status} />
               </li>
@@ -106,6 +118,7 @@ function Editor({ session }: { session: LiveSessionRow }) {
   const [hasPassage, setHasPassage] = useState(initialPassage !== null)
   const [focus, setFocus] = useState(session.tajweed_focus ?? '')
   const [notes, setNotes] = useState(session.notes ?? '')
+  const [when, setWhen] = useState(() => toLocalInput(session.scheduled_at))
   const [msg, setMsg] = useState<{ tone: 'error' | 'success'; text: string } | null>(null)
 
   const save = async () => {
@@ -115,6 +128,7 @@ function Editor({ session }: { session: LiveSessionRow }) {
       passage: hasPassage ? passage : null,
       tajweed_focus: focus || null,
       notes: notes.trim() || null,
+      scheduled_at: when ? new Date(when).toISOString() : null,
     })
   }
   const run = async (fn: () => Promise<void>, ok?: string) => {
@@ -144,6 +158,9 @@ function Editor({ session }: { session: LiveSessionRow }) {
           <CardContent className="flex flex-col gap-4">
             <Field label={t('editor.name')} htmlFor="session-title">
               <Input id="session-title" value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} className={inputClass} />
+            </Field>
+            <Field label={t('study:session.when')} htmlFor="session-when" hint={t('study:session.whenHint')}>
+              <Input id="session-when" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} className={`${inputClass} w-64`} />
             </Field>
             <label className="flex items-center gap-2 text-sm font-medium">
               <Switch checked={hasPassage} onCheckedChange={setHasPassage} /> {t('editor.passage')}

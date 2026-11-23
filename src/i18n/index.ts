@@ -5,16 +5,17 @@ import common from './fr/common.json'
 import labs from './fr/labs.json'
 import live from './fr/live.json'
 import reader from './fr/reader.json'
+import study from './fr/study.json'
 import training from './fr/training.json'
 
-export const resources = { fr: { account, common, labs, live, reader, training } } as const
+export const resources = { fr: { account, common, labs, live, reader, study, training } } as const
 
 void i18n.use(initReactI18next).init({
   resources,
   lng: 'fr',
   fallbackLng: 'fr',
   defaultNS: 'common',
-  ns: ['account', 'common', 'labs', 'live', 'reader', 'training'],
+  ns: ['account', 'common', 'labs', 'live', 'reader', 'study', 'training'],
   interpolation: { escapeValue: false },
 })
 

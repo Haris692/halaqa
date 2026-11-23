@@ -1,11 +1,12 @@
 ﻿# Teste la visio de production depuis un réseau extérieur (workflow GitHub « Test visio »).
 # Génère deux jetons de 10 minutes pour une salle jetable, lance le workflow et attend le résultat.
+param([string]$Url) # adresse wss:// du LiveKit à tester (par défaut : livekit\url.txt)
 $ErrorActionPreference = 'Continue'
 $root = "$env:USERPROFILE\halaqa-serveur"
 $cfg = Get-Content "$root\livekit\livekit.yaml" -Raw
 if ($cfg -notmatch '(?m)^keys:\s*\r?\n\s+(\S+):\s*(\S+)') { throw 'clés introuvables dans livekit.yaml' }
 $key = $Matches[1]; $secret = $Matches[2]
-$wsUrl = (Get-Content "$root\livekit\url.txt" -Raw).Trim()
+$wsUrl = if ($Url) { $Url } else { (Get-Content "$root\livekit\url.txt" -Raw).Trim() }
 
 $js = @'
 const crypto = require('crypto')

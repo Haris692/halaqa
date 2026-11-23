@@ -29,6 +29,8 @@ const LobbyPage = lazy(() => import('@/features/live/SessionPages').then((m) => 
 const RecapPage = lazy(() => import('@/features/live/RecapPage').then((m) => ({ default: m.RecapPage })))
 // panneau de visio : chargé seulement quand on entre dans une séance (LiveKit pèse lourd)
 const LiveDock = lazy(() => import('@/features/live/LiveDock').then((m) => ({ default: m.LiveDock })))
+const StudentSpacePage = lazy(() => import('@/features/study/StudentSpacePage').then((m) => ({ default: m.StudentSpacePage })))
+const HomeworkPage = lazy(() => import('@/features/study/HomeworkPage').then((m) => ({ default: m.HomeworkPage })))
 const AdminPage = lazy(() => import('@/features/admin/AdminPage').then((m) => ({ default: m.AdminPage })))
 
 const STAFF = ['teacher', 'admin'] as const
@@ -49,6 +51,8 @@ export function App() {
           <Route path="/rejoindre/:code?" element={<JoinPage />} />
           <Route path="/confidentialite" element={<PrivacyPage />} />
           <Route path="/compte" element={<RequireAuth><AccountPage /></RequireAuth>} />
+          <Route path="/eleve" element={<RequireAuth roles={['student']}><StudentSpacePage /></RequireAuth>} />
+          <Route path="/devoir/:id" element={<RequireAuth><HomeworkPage /></RequireAuth>} />
           <Route path="/progression" element={<RequireAuth roles={['student']}><MyProgressPage /></RequireAuth>} />
           <Route path="/prof" element={<RequireAuth roles={STAFF}><TeacherHomePage /></RequireAuth>} />
           <Route path="/prof/classe/:id" element={<RequireAuth roles={STAFF}><ClassPage /></RequireAuth>} />

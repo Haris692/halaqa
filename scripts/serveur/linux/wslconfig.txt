@@ -1,0 +1,9 @@
+[general]
+instanceIdleTimeout=-1
+[wsl2]
+networkingMode=mirrored
+memory=20GB
+processors=10
+vmIdleTimeout=-1
+[experimental]
+hostAddressLoopback=true

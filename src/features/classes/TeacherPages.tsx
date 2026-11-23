@@ -26,6 +26,8 @@ import {
   updateClass,
 } from '@/services/accounts'
 import { MySessionsList } from '@/features/live/RecapPage'
+import { ClassOverviewCard, InboxCard } from '@/features/study/TeacherCards'
+import { TeacherStudySection } from '@/features/study/TeacherStudy'
 
 /** Espace professeur : ses classes. */
 export function TeacherHomePage() {
@@ -61,6 +63,7 @@ export function TeacherHomePage() {
           </Link>
         ))}
       </div>
+      <InboxCard />
       <NotesHint />
       <CreateClassDialog open={creating} onOpenChange={setCreating} />
     </PageShell>
@@ -188,6 +191,7 @@ export function ClassPage() {
       </div>
 
       <SessionsCard classId={c.id} />
+      <ClassOverviewCard classId={c.id} />
 
       <ClassSettings
         name={c.name}
@@ -311,6 +315,7 @@ export function StudentPage() {
   }
   return (
     <PageShell title={student.value.display_name} back="/prof" wide>
+      <TeacherStudySection studentId={id} />
       <p className="text-sm text-muted-foreground">{t('teacher.progressHint')}</p>
       <ProgressBoard studentId={id} editor="teacher" />
     </PageShell>

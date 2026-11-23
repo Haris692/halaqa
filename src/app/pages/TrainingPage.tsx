@@ -12,8 +12,10 @@ import { useSurahPlayback } from '@/features/player/useSurahPlayback'
 import { ReadingView } from '@/features/reader/ReadingView'
 import { useSettings } from '@/features/settings/store'
 import { flashReveal } from '@/lib/hooks'
+import { useAuth } from '@/features/auth/store'
 import { useAsync } from '@/lib/useAsync'
 import { loadMeta, loadSurah } from '@/services/quran-data'
+import { setCheck } from '@/services/study'
 
 /** Mode entraînement solo : écoute ×N → lecture à voix haute → récitation avec le texte masqué. */
 export function TrainingPage() {
@@ -35,6 +37,19 @@ export function TrainingPage() {
   useEffect(() => {
     setState(startTraining(listen))
   }, [surah, from, to, listen])
+
+  // session du plan de la semaine : la case « fait » se coche à la fin
+  const planId = search.get('plan')
+  const task = search.get('tache')
+  const signedIn = useAuth((a) => a.status === 'signedIn')
+  const [checked, setChecked] = useState(false)
+  useEffect(() => {
+    if (!state.done || !planId || !task || !signedIn || checked) return
+    setCheck(planId, task, true).then(
+      () => setChecked(true),
+      () => undefined,
+    )
+  }, [state.done, planId, task, signedIn, checked])
   const step: TrainingStep = state.steps[state.index]!
 
   const playback = useSurahPlayback(surah, count, {
@@ -104,11 +119,17 @@ export function TrainingPage() {
           <div className="flex flex-col items-center gap-4 py-10 text-center">
             <Check className="size-12 text-green-deep" />
             <p className="text-lg font-medium">{t('guided.done')}</p>
+            {checked && <p className="text-sm text-green-deep" role="status">{t('study:plan.checked')}</p>}
             <div className="flex flex-wrap justify-center gap-2">
+              {planId && (
+                <Button asChild size="touch" variant={checked ? 'default' : 'outline'}>
+                  <Link to="/eleve">{t('study:plan.backToSpace')}</Link>
+                </Button>
+              )}
               <Button variant="outline" size="touch" onClick={() => setState(startTraining(listen))}>
                 <RotateCcw /> {t('guided.again')}
               </Button>
-              {to < count && (
+              {to < count && !planId && (
                 <Button
                   size="touch"
                   onClick={() => navigate(`/entrainement/sourate/${surah}?de=${to + 1}&a=${Math.min(count, to + 1 + (to - from))}&n=${listen}`)}

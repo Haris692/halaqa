@@ -93,7 +93,14 @@ export async function createSession(classId: string, userId: string, title: stri
 
 export async function updateSession(
   id: string,
-  patch: { title?: string; plan?: PlanStep[]; tajweed_focus?: string | null; passage?: { surah: number; from: number; to: number } | null; notes?: string | null },
+  patch: {
+    title?: string
+    plan?: PlanStep[]
+    tajweed_focus?: string | null
+    passage?: { surah: number; from: number; to: number } | null
+    notes?: string | null
+    scheduled_at?: string | null
+  },
 ) {
   check(await requireSupabase().from('live_sessions').update(patch as never).eq('id', id))
   invalidate('sessions')

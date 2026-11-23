@@ -1,4 +1,4 @@
-import { BarChart3, GraduationCap, LogIn, ShieldCheck, UserRound } from 'lucide-react'
+import { BarChart3, GraduationCap, LayoutDashboard, LogIn, ShieldCheck, UserRound } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
@@ -31,6 +31,7 @@ export function AccountButton() {
 /** Raccourcis de l'accueil selon le rôle. */
 export function AccountHomeLinks() {
   const { t } = useTranslation('account')
+  const { t: ts } = useTranslation('study')
   const profile = useAuth((s) => s.profile)
   if (!profile) return null
   return (
@@ -50,11 +51,18 @@ export function AccountHomeLinks() {
         </Button>
       )}
       {profile.role === 'student' && (
-        <Button asChild size="touch" className="h-14 justify-start sm:col-span-2">
-          <Link to="/progression">
-            <BarChart3 /> {t('myProgress')}
-          </Link>
-        </Button>
+        <>
+          <Button asChild size="touch" className="h-14 justify-start">
+            <Link to="/eleve">
+              <LayoutDashboard /> {ts('space.link')}
+            </Link>
+          </Button>
+          <Button asChild variant="outline" size="touch" className="h-14 justify-start">
+            <Link to="/progression">
+              <BarChart3 /> {t('myProgress')}
+            </Link>
+          </Button>
+        </>
       )}
     </div>
   )

@@ -121,6 +121,90 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"homework": {
+                  Row: {
+                    "created_at": string,"due_on": string | null,"from_ayah": number,"id": string,"instructions": string | null,"show_text": boolean,"student_id": string,"surah": number,"teacher_id": string | null,"to_ayah": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"due_on"?: string | null,"from_ayah": number,"id"?: string,"instructions"?: string | null,"show_text"?: boolean,"student_id": string,"surah": number,"teacher_id"?: string | null,"to_ayah": number
+                  }
+                  Update: {
+                    "created_at"?: string,"due_on"?: string | null,"from_ayah"?: number,"id"?: string,"instructions"?: string | null,"show_text"?: boolean,"student_id"?: string,"surah"?: number,"teacher_id"?: string | null,"to_ayah"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "homework_student_id_fkey"
+      columns: ["student_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "homework_teacher_id_fkey"
+      columns: ["teacher_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"homework_corrections": {
+                  Row: {
+                    "at_ms": number,"author_id": string | null,"comment": string | null,"created_at": string,"error_type": Database["public"]['Enums']["error_type"],"id": string,"student_id": string,"submission_id": string,"tajweed_rule": string | null,"verse": string | null,"word": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "at_ms": number,"author_id"?: string | null,"comment"?: string | null,"created_at"?: string,"error_type": Database["public"]['Enums']["error_type"],"id"?: string,"student_id": string,"submission_id": string,"tajweed_rule"?: string | null,"verse"?: never,"word": string
+                  }
+                  Update: {
+                    "at_ms"?: number,"author_id"?: string | null,"comment"?: string | null,"created_at"?: string,"error_type"?: Database["public"]['Enums']["error_type"],"id"?: string,"student_id"?: string,"submission_id"?: string,"tajweed_rule"?: string | null,"verse"?: never,"word"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "homework_corrections_author_id_fkey"
+      columns: ["author_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "homework_corrections_student_id_fkey"
+      columns: ["student_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "homework_corrections_submission_id_fkey"
+      columns: ["submission_id"]
+isOneToOne: false
+      referencedRelation: "homework_submissions"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"homework_submissions": {
+                  Row: {
+                    "audio_path": string,"created_at": string,"duration_ms": number,"homework_id": string,"id": string,"mime": string,"reply_duration_ms": number | null,"reply_mime": string | null,"reply_path": string | null,"reply_text": string | null,"reviewed_at": string | null,"student_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "audio_path": string,"created_at"?: string,"duration_ms": number,"homework_id": string,"id": string,"mime": string,"reply_duration_ms"?: number | null,"reply_mime"?: string | null,"reply_path"?: string | null,"reply_text"?: string | null,"reviewed_at"?: string | null,"student_id": string
+                  }
+                  Update: {
+                    "audio_path"?: string,"created_at"?: string,"duration_ms"?: number,"homework_id"?: string,"id"?: string,"mime"?: string,"reply_duration_ms"?: number | null,"reply_mime"?: string | null,"reply_path"?: string | null,"reply_text"?: string | null,"reviewed_at"?: string | null,"student_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "homework_submissions_homework_id_fkey"
+      columns: ["homework_id"]
+isOneToOne: false
+      referencedRelation: "homework"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "homework_submissions_student_id_fkey"
+      columns: ["student_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"live_announcements": {
                   Row: {
                     "author_id": string | null,"body": string,"created_at": string,"id": string,"session_id": string
@@ -207,14 +291,14 @@ isOneToOne: false
                   ]
                 },"live_sessions": {
                   Row: {
-                    "class_id": string,"created_at": string,"created_by": string | null,"current_step": number,"ended_at": string | null,"floor_user": string | null,"focus_verse": string | null,"id": string,"notes": string | null,"passage": Json | null,"plan": NonNullable<Json>,"room_mode": string,"show_summary": boolean,"started_at": string | null,"status": Database["public"]['Enums']["session_status"],"step_started_at": string | null,"tajweed_focus": string | null,"title": string
+                    "class_id": string,"created_at": string,"created_by": string | null,"current_step": number,"ended_at": string | null,"floor_user": string | null,"focus_verse": string | null,"id": string,"notes": string | null,"passage": Json | null,"plan": NonNullable<Json>,"room_mode": string,"scheduled_at": string | null,"show_summary": boolean,"started_at": string | null,"status": Database["public"]['Enums']["session_status"],"step_started_at": string | null,"tajweed_focus": string | null,"title": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "class_id": string,"created_at"?: string,"created_by"?: string | null,"current_step"?: number,"ended_at"?: string | null,"floor_user"?: string | null,"focus_verse"?: string | null,"id"?: string,"notes"?: string | null,"passage"?: Json | null,"plan"?: NonNullable<Json>,"room_mode"?: string,"show_summary"?: boolean,"started_at"?: string | null,"status"?: Database["public"]['Enums']["session_status"],"step_started_at"?: string | null,"tajweed_focus"?: string | null,"title"?: string
+                    "class_id": string,"created_at"?: string,"created_by"?: string | null,"current_step"?: number,"ended_at"?: string | null,"floor_user"?: string | null,"focus_verse"?: string | null,"id"?: string,"notes"?: string | null,"passage"?: Json | null,"plan"?: NonNullable<Json>,"room_mode"?: string,"scheduled_at"?: string | null,"show_summary"?: boolean,"started_at"?: string | null,"status"?: Database["public"]['Enums']["session_status"],"step_started_at"?: string | null,"tajweed_focus"?: string | null,"title"?: string
                   }
                   Update: {
-                    "class_id"?: string,"created_at"?: string,"created_by"?: string | null,"current_step"?: number,"ended_at"?: string | null,"floor_user"?: string | null,"focus_verse"?: string | null,"id"?: string,"notes"?: string | null,"passage"?: Json | null,"plan"?: NonNullable<Json>,"room_mode"?: string,"show_summary"?: boolean,"started_at"?: string | null,"status"?: Database["public"]['Enums']["session_status"],"step_started_at"?: string | null,"tajweed_focus"?: string | null,"title"?: string
+                    "class_id"?: string,"created_at"?: string,"created_by"?: string | null,"current_step"?: number,"ended_at"?: string | null,"floor_user"?: string | null,"focus_verse"?: string | null,"id"?: string,"notes"?: string | null,"passage"?: Json | null,"plan"?: NonNullable<Json>,"room_mode"?: string,"scheduled_at"?: string | null,"show_summary"?: boolean,"started_at"?: string | null,"status"?: Database["public"]['Enums']["session_status"],"step_started_at"?: string | null,"tajweed_focus"?: string | null,"title"?: string
                   }
                   Relationships: [
                     {
@@ -234,6 +318,26 @@ isOneToOne: false
       columns: ["floor_user"]
 isOneToOne: false
       referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"plan_checks": {
+                  Row: {
+                    "done_at": string,"plan_id": string,"task": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "done_at"?: string,"plan_id": string,"task": string
+                  }
+                  Update: {
+                    "done_at"?: string,"plan_id"?: string,"task"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "plan_checks_plan_id_fkey"
+      columns: ["plan_id"]
+isOneToOne: false
+      referencedRelation: "study_plans"
       referencedColumns: ["id"]
     }
                   ]
@@ -272,6 +376,32 @@ isOneToOne: false
     },{
       foreignKeyName: "staff_invitations_used_by_fkey"
       columns: ["used_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"study_plans": {
+                  Row: {
+                    "created_at": string,"days": number,"id": string,"manzil": NonNullable<Json>,"note": string | null,"sabaq": NonNullable<Json>,"sabqi": NonNullable<Json>,"student_id": string,"teacher_id": string | null,"updated_at": string,"week_start": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"days"?: number,"id"?: string,"manzil"?: NonNullable<Json>,"note"?: string | null,"sabaq"?: NonNullable<Json>,"sabqi"?: NonNullable<Json>,"student_id": string,"teacher_id"?: string | null,"updated_at"?: string,"week_start": string
+                  }
+                  Update: {
+                    "created_at"?: string,"days"?: number,"id"?: string,"manzil"?: NonNullable<Json>,"note"?: string | null,"sabaq"?: NonNullable<Json>,"sabqi"?: NonNullable<Json>,"student_id"?: string,"teacher_id"?: string | null,"updated_at"?: string,"week_start"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "study_plans_student_id_fkey"
+      columns: ["student_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "study_plans_teacher_id_fkey"
+      columns: ["teacher_id"]
 isOneToOne: false
       referencedRelation: "profiles"
       referencedColumns: ["id"]
@@ -372,6 +502,9 @@ isOneToOne: false
 "attends_session":
 { Args: { "target": string }; Returns: boolean
                            },
+"audio_ext":
+{ Args: { "mime": string }; Returns: string
+                           },
 "can_annotate":
 { Args: { "target": string }; Returns: boolean
                            },
@@ -386,11 +519,17 @@ isOneToOne: false
 "choose_room":
 { Args: { "room_id": string,"session_id": string }; Returns: undefined
                            },
+"class_overview":
+{ Args: { "class_id": string,"days"?: number }; Returns: Json
+                           },
 "clear_board":
 { Args: { "room_id": string }; Returns: undefined
                            },
 "close_room":
 { Args: { "room_id": string,"session_id": string }; Returns: undefined
+                           },
+"complete_review":
+{ Args: { "reply_duration_ms"?: number,"reply_mime"?: string,"reply_text"?: string,"submission_id": string }; Returns: undefined
                            },
 "current_role_is":
 { Args: { "roles": (Database["public"]['Enums']["app_role"])[] }; Returns: boolean
@@ -406,6 +545,11 @@ isOneToOne: false
                            },
 "gen_invite_code":
 { Args: Record<PropertyKey, never>; Returns: string
+                           },
+"homework_inbox":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "duration_ms": number,"from_ayah": number,"homework_id": string,"student_id": string,"student_name": string,"submission_id": string,"submitted_at": string,"surah": number,"to_ayah": number
+            }[]
                            },
 "in_room":
 { Args: { "target": string,"who": string }; Returns: boolean
@@ -440,17 +584,26 @@ isOneToOne: false
 "open_rooms":
 { Args: { "capacity"?: number,"groups": Json,"mode": string,"room_count": number,"session_id": string }; Returns: undefined
                            },
+"plan_student":
+{ Args: { "target": string }; Returns: string
+                           },
 "recall_all":
 { Args: { "session_id": string }; Returns: undefined
                            },
 "regenerate_invite_code":
 { Args: { "class_id": string }; Returns: string
                            },
+"reopen_review":
+{ Args: { "submission_id": string }; Returns: undefined
+                           },
 "require_teacher":
 { Args: { "target": string }; Returns: undefined
                            },
 "reveal_quiz":
 { Args: { "room_id": string }; Returns: undefined
+                           },
+"reviews_submission":
+{ Args: { "target": string }; Returns: boolean
                            },
 "room_board":
 { Args: { "room_id": string }; Returns: Json
@@ -485,6 +638,9 @@ isOneToOne: false
 "start_session":
 { Args: { "session_id": string }; Returns: undefined
                            },
+"student_history":
+{ Args: { "student": string }; Returns: Json
+                           },
 "taught_by":
 { Args: { "teacher": string }; Returns: boolean
                            },
@@ -496,6 +652,12 @@ isOneToOne: false
                            },
 "teaches_student":
 { Args: { "student": string }; Returns: boolean
+                           },
+"uuid_or_null":
+{ Args: { "v": string }; Returns: string
+                           },
+"valid_portions":
+{ Args: { "p": Json }; Returns: boolean
                            }
           }
           Enums: {

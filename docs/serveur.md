@@ -1,4 +1,38 @@
-# Serveur Halaqa sur ce PC (Supabase auto-hébergé)
+# Serveur Halaqa (Supabase auto-hébergé)
+
+## Depuis le 23/11/2026 : sur le deuxième PC (DESKTOP-MDMI3PT, 192.168.1.15)
+
+Le serveur a déménagé sur le deuxième PC, plus puissant (Core Ultra 5, 48 Go de RAM), avec les données à l'identique : copie des volumes Docker.
+
+**Ce qui tourne**
+
+| Élément | Où | Rôle |
+|---|---|---|
+| Ubuntu 24.04 dans WSL2 | réseau `mirrored`, 20 Go de RAM, 10 cœurs ([wslconfig.txt](../scripts/serveur/linux/wslconfig.txt)) | Docker Engine des dépôts Ubuntu, sans Docker Desktop |
+| Supabase (7 services, avec le stockage des devoirs audio depuis la phase 5) | `/opt/halaqa/docker` dans WSL : même `.env` et mêmes surcharges qu'avant | `extra_hosts` ajouté pour `host.docker.internal` |
+| LiveKit 1.13.11 | conteneur `livekit`, réseau de l'hôte | interface `eth1` ; vidéo en UDP 7882 par traversée de NAT, comme avant |
+| Tunnels temporaires | conteneurs `tunnel-api` (8000) et `tunnel-livekit` (7890) | adresses dans `/opt/halaqa/url.txt` et `/opt/halaqa/livekit/url.txt` |
+| `halaqa.service` + `halaqa.timer` (systemd) | au démarrage puis toutes les 5 min : [demarrer.sh](../scripts/serveur/linux/demarrer.sh) | relance ce qui est tombé, met à jour le `.env`, la variable GitHub et redéploie le site si l'adresse change. `gh` est connecté en root dans WSL |
+| `halaqa-sauvegarde.timer` | chaque nuit à 3 h : [sauvegarder.sh](../scripts/serveur/linux/sauvegarder.sh) | base (schémas auth, public, storage) et archive des fichiers audio des devoirs dans `/opt/halaqa/sauvegardes`, copie dans `D:\halaqa-sauvegardes` avec une copie du `.env` ; 30 conservées |
+| Tâche Windows « Halaqa serveur (WSL) » | au démarrage, sans session ouverte (S4U) | garde WSL allumé (`sleep infinity`) |
+
+La mise en veille du PC2 sur secteur est désactivée.
+
+**Accès à distance** : SSH par clé, uniquement depuis le premier PC ([acces-pc2.md](acces-pc2.md)).
+```powershell
+ssh -i $env:USERPROFILE\.ssh\halaqa_pc2 Haris@192.168.1.15 "wsl -d Ubuntu-24.04 -u root -- tail /opt/halaqa/logs/demarrer.log"
+```
+
+**Tester la visio** depuis le premier PC (les clés sont les mêmes) :
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\serveur\test-visio.ps1 -Url wss://<adresse de /opt/halaqa/livekit/url.txt>
+```
+
+**Sur le premier PC**, les tâches « Halaqa serveur » et « Halaqa sauvegarde » sont désactivées, pas supprimées. Les volumes Docker `halaqa_*` y restent comme secours. **Ne pas réactiver ces tâches** tant que le PC2 sert : elles rebrancheraient le site sur le premier PC.
+
+Le reste de ce document décrit l'installation d'origine sur le premier PC ; la même logique s'applique sur le PC2.
+
+## Installation d'origine (premier PC)
 
 Mis en place le 15/11/2026, à la place d'un projet Supabase hébergé : la limite de 2 projets gratuits du compte était atteinte.
 

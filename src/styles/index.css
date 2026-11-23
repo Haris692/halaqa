@@ -299,6 +299,17 @@
   text-underline-offset: 0.3em;
 }
 
+/* réécoute d'un devoir (phase 5) : l'erreur s'allume au moment où elle a été faite */
+.corr-now {
+  background: color-mix(in srgb, var(--corr-error) 16%, transparent);
+  border-radius: 0.2em;
+}
+.corr-past {
+  text-decoration: underline wavy color-mix(in srgb, var(--corr-error) 55%, transparent);
+  text-decoration-skip-ink: none;
+  text-underline-offset: 0.3em;
+}
+
 /* ------------------------------------------------------------------ statuts de versets (phase 2) */
 :root {
   --st-new: #e9e3d3;
