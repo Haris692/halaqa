@@ -41,7 +41,14 @@ export const dock = (page: Page) => page.getByRole('region', { name: 'Séance en
 
 export async function enter(page: Page) {
   await page.getByRole('button', { name: /Entrer dans la séance|Revenir à la séance/ }).click()
+  await inCall(page)
+}
+
+/** Dans l'appel (grille), puis passage à la vue Coran pour travailler sur le texte. */
+export async function inCall(page: Page) {
   await expect(dock(page)).toContainText('Salle principale', { timeout: 15_000 })
+  await page.getByRole('button', { name: 'Ouvrir le Coran' }).click()
+  await expect(page.getByRole('button', { name: "Revenir à l'appel" })).toBeVisible()
 }
 
 /** Le prof prépare (passage du jour par défaut) et démarre une séance, puis y entre. */
@@ -51,7 +58,8 @@ export async function startSession(prof: Page) {
   await expect(prof.getByRole('heading', { name: 'Plan de séance' })).toBeVisible()
   await prof.getByText('Passage du jour').click()
   await prof.getByRole('button', { name: 'Démarrer la séance' }).click()
-  await enter(prof)
+  // le prof arrive directement dans l'appel
+  await inCall(prof)
 }
 
 /** Les élèves voient le bandeau sur l'accueil et entrent. */

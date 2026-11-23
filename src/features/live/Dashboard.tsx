@@ -38,9 +38,11 @@ import { myParticipant, useLive } from './store'
 export function Dashboard() {
   const { t } = useTranslation('live')
   const state = useLive((s) => s.state)
+  const panel = useLive((s) => s.panel) ?? 'all'
   const [error, setError] = useState<string | null>(null)
   const [openRoomsDialog, setOpenRoomsDialog] = useState(false)
   if (!state) return null
+  const show = (p: Exclude<typeof panel, 'all'>) => panel === 'all' || panel === p
 
   const run = async (fn: () => Promise<unknown>) => {
     setError(null)
@@ -53,20 +55,25 @@ export function Dashboard() {
   }
 
   return (
-    <Sheet open onOpenChange={(o) => !o && useLive.getState().setDashboardOpen(false)}>
-      <SheetContent side="right" className="w-full overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-3xl">
+    <Sheet open onOpenChange={(o) => !o && useLive.getState().setPanel(null)}>
+      <SheetContent
+        side="right"
+        className={cn('w-full overflow-y-auto data-[side=right]:w-full', panel === 'all' ? 'data-[side=right]:sm:max-w-3xl' : 'data-[side=right]:sm:max-w-md')}
+      >
         <SheetHeader>
-          <SheetTitle>{t('dashboard.title', { name: state.session.title || state.session.class_name })}</SheetTitle>
-          <SheetDescription>{t('dashboard.shortcut')}</SheetDescription>
+          <SheetTitle>
+            {panel === 'all' ? t('dashboard.title', { name: state.session.title || state.session.class_name }) : t(`call.${panel}Label`)}
+          </SheetTitle>
+          <SheetDescription className={panel === 'all' ? undefined : 'sr-only'}>{t('dashboard.shortcut')}</SheetDescription>
         </SheetHeader>
         <div className="flex flex-col gap-5 px-4 pb-8">
           {error && <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
-          <RaisedHands state={state} run={run} />
-          <PlanControls state={state} run={run} onRoomsStep={() => setOpenRoomsDialog(true)} />
-          <Talqin state={state} run={run} />
-          <Rooms state={state} run={run} onOpenRooms={() => setOpenRoomsDialog(true)} />
-          <CommonReview state={state} run={run} />
-          <Announce state={state} run={run} />
+          {show('students') && <RaisedHands state={state} run={run} />}
+          {show('students') && <PlanControls state={state} run={run} onRoomsStep={() => setOpenRoomsDialog(true)} />}
+          {show('students') && <Talqin state={state} run={run} />}
+          {show('rooms') && <Rooms state={state} run={run} onOpenRooms={() => setOpenRoomsDialog(true)} />}
+          {show('announce') && <Announce state={state} run={run} />}
+          {show('announce') && <CommonReview state={state} run={run} />}
         </div>
         {openRoomsDialog && <OpenRoomsDialog state={state} run={run} onClose={() => setOpenRoomsDialog(false)} />}
       </SheetContent>

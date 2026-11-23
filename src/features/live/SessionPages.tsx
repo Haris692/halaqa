@@ -302,7 +302,12 @@ function Editor({ session }: { session: LiveSessionRow }) {
             run(async () => {
               await save()
               await startSession(session.id)
-              navigate(`/seance/${session.id}`)
+              // le prof arrive directement dans l'appel ; les élèves reçoivent l'appel entrant
+              await useLive.getState().join(session.id)
+              const err = useLive.getState().error
+              if (err) throw new Error(err)
+              const p = hasPassage ? passage : null
+              navigate(p ? `/lire/${p.surah}?v=${p.from}` : `/seance/${session.id}`)
             })
           }
         >

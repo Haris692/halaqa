@@ -3,6 +3,7 @@ import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, useNavigate } fro
 import { useTranslation } from 'react-i18next'
 import { RequireAuth } from '@/features/auth/RequireAuth'
 import { useAuth } from '@/features/auth/store'
+import { IncomingCall } from '@/features/live/IncomingCall'
 import { resumeLiveSession, useLive } from '@/features/live/store'
 import { subscribeAppChanges } from '@/services/realtime'
 import { useApplyTheme } from '@/features/settings/useApplyTheme'
@@ -87,8 +88,15 @@ function LiveLayer() {
   }, [signedIn])
   // séances, classes, devoirs, plans : mis à jour en direct sur toutes les pages
   useEffect(() => (signedIn ? subscribeAppChanges() : undefined), [signedIn])
-  if (signedIn && !sessionId && ended) return <EndedNotice id={ended.id} title={ended.title} />
-  if (!signedIn || !sessionId) return null
+  if (!signedIn) return null
+  if (!sessionId)
+    return (
+      <>
+        {ended && <EndedNotice id={ended.id} title={ended.title} />}
+        {/* comme un appel : le cours qui commence s'affiche chez l'élève, sur n'importe quelle page */}
+        <IncomingCall />
+      </>
+    )
   return (
     <Suspense fallback={null}>
       <LiveDock />

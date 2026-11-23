@@ -8,14 +8,23 @@ import { fetchState, joinSession, subscribeSession, updateMe, type LiveParticipa
  * Ce module ne dépend pas de LiveKit : le lecteur peut l'importer sans s'alourdir.
  */
 
+export type CallView = 'call' | 'quran'
+export type TeacherPanel = 'all' | 'students' | 'rooms' | 'announce'
+
 interface LiveStore {
   sessionId: string | null
   state: LiveState | null
   error: string | null
   /** choix d'entrée : micro, caméra, audio seul (connexions faibles) */
   prefs: { mic: boolean; camera: boolean; audioOnly: boolean }
-  dockOpen: boolean
-  dashboardOpen: boolean
+  /** appel en plein écran, ou Coran à l'écran avec les vidéos sur le côté */
+  view: CallView
+  /** panneau du prof ouvert (élèves, salles, annonce ; « all » = tableau de bord complet, Alt+D) */
+  panel: TeacherPanel | null
+  /** outils du prof (crayon, corriger…) affichés au-dessus du texte */
+  toolsOpen: boolean
+  /** appels entrants refusés (« Plus tard ») */
+  dismissed: string[]
   /** séance qui vient de se terminer : on propose le récapitulatif */
   ended: { id: string; title: string } | null
   dismissEnded: () => void
@@ -23,11 +32,23 @@ interface LiveStore {
   leave: () => void
   refresh: () => Promise<void>
   setPrefs: (p: Partial<LiveStore['prefs']>) => void
-  setDockOpen: (open: boolean) => void
+  setView: (view: CallView) => void
+  setPanel: (panel: TeacherPanel | null) => void
+  setToolsOpen: (open: boolean) => void
   setDashboardOpen: (open: boolean) => void
+  dismiss: (sessionId: string) => void
 }
 
 const STORAGE_KEY = 'halaqa.live'
+const DISMISSED_KEY = 'halaqa.live.dismissed'
+function readDismissed(): string[] {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(DISMISSED_KEY) ?? '[]') as unknown
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
 let unsubscribe: (() => void) | null = null
 let heartbeat: ReturnType<typeof setInterval> | null = null
 let fallback: ReturnType<typeof setInterval> | null = null
@@ -41,16 +62,18 @@ export const useLive = create<LiveStore>()((set, get) => ({
   state: null,
   error: null,
   prefs: { mic: true, camera: false, audioOnly: false },
-  dockOpen: false,
-  dashboardOpen: false,
+  view: 'call',
+  panel: null,
+  toolsOpen: true,
+  dismissed: readDismissed(),
   ended: null,
   dismissEnded: () => set({ ended: null }),
 
   join: async (sessionId) => {
     if (get().sessionId === sessionId && get().state) return
     get().leave()
-    // sur téléphone, le panneau démarre replié pour laisser le Coran visible
-    set({ sessionId, error: null, dockOpen: window.matchMedia('(min-width: 1024px)').matches })
+    // comme un appel : on arrive sur la grille des participants
+    set({ sessionId, error: null, view: 'call', panel: null })
     try {
       await joinSession(sessionId)
       sessionStorage.setItem(STORAGE_KEY, sessionId)
@@ -83,7 +106,7 @@ export const useLive = create<LiveStore>()((set, get) => ({
     fallback = null
     document.removeEventListener('visibilitychange', onVisible)
     sessionStorage.removeItem(STORAGE_KEY)
-    set({ sessionId: null, state: null, error: null, dashboardOpen: false })
+    set({ sessionId: null, state: null, error: null, panel: null })
   },
 
   refresh: async () => {
@@ -105,11 +128,26 @@ export const useLive = create<LiveStore>()((set, get) => ({
   setPrefs: (p) => {
     set({ prefs: { ...get().prefs, ...p } })
   },
-  setDockOpen: (dockOpen) => {
-    set({ dockOpen })
+  setView: (view) => {
+    set({ view })
   },
-  setDashboardOpen: (dashboardOpen) => {
-    set({ dashboardOpen })
+  setPanel: (panel) => {
+    set({ panel })
+  },
+  setToolsOpen: (toolsOpen) => {
+    set({ toolsOpen })
+  },
+  setDashboardOpen: (open) => {
+    set({ panel: open ? 'all' : null })
+  },
+  dismiss: (id) => {
+    const dismissed = [...get().dismissed.filter((x) => x !== id), id].slice(-20)
+    try {
+      sessionStorage.setItem(DISMISSED_KEY, JSON.stringify(dismissed))
+    } catch {
+      // stockage indisponible : le refus vaut pour cette page seulement
+    }
+    set({ dismissed })
   },
 }))
 

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { CLASS_ID, dock, enter, resetSessions, signIn } from './helpers.js'
+import { CLASS_ID, dock, enter, inCall, resetSessions, signIn } from './helpers.js'
 
 /**
  * Séance en direct (phase 3) : 1 prof + 2 élèves (comptes de démonstration de supabase/seed.sql).
@@ -18,7 +18,7 @@ test('séance : talqîn, main levée, salles, annonce, rappel', async ({ browser
   await expect(prof.getByRole('heading', { name: 'Plan de séance' })).toBeVisible()
   await prof.getByText('Passage du jour').click()
   await prof.getByRole('button', { name: 'Démarrer la séance' }).click()
-  await enter(prof)
+  await inCall(prof)
   await expect(prof).toHaveURL(/\/lire\/112/)
 
   // les élèves voient le bandeau sur l'accueil et entrent

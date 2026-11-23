@@ -74,9 +74,18 @@ export async function getSession(id: string): Promise<LiveSessionRow | null> {
 }
 
 /** Séances en cours dans mes classes (bandeau « Rejoindre » de l'accueil). */
-export async function liveNow(): Promise<(LiveSessionRow & { classes: { name: string } | null })[]> {
-  const data = check(await requireSupabase().from('live_sessions').select('*, classes(name)').eq('status', 'live'))
-  return (data ?? []) as unknown as (LiveSessionRow & { classes: { name: string } | null })[]
+export type LiveNowRow = LiveSessionRow & {
+  classes: { name: string; teacher_id: string; teacher: { display_name: string } | null } | null
+}
+
+export async function liveNow(): Promise<LiveNowRow[]> {
+  const data = check(
+    await requireSupabase()
+      .from('live_sessions')
+      .select('*, classes(name, teacher_id, teacher:profiles!classes_teacher_id_fkey(display_name))')
+      .eq('status', 'live'),
+  )
+  return (data ?? []) as unknown as LiveNowRow[]
 }
 
 export async function createSession(classId: string, userId: string, title: string, plan: readonly PlanStep[]) {

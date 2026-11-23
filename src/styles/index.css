@@ -348,12 +348,27 @@
 .contrast .st-new { outline: 1px solid #000; }
 
 /* ------------------------------------------------------------------ séance en direct (phase 3) */
-/* Le panneau de visio ne recouvre jamais le texte : la page lui laisse sa place. */
-html[data-live] main {
-  padding-bottom: 6rem;
+/* Séance « comme un appel » : fond sombre, quelle que soit l'apparence choisie pour le lecteur. */
+.call-surface {
+  background: #15201a;
+}
+.call-tile {
+  background: #26342c;
+}
+/* vue appel : la page reste dessous, figée */
+html[data-live='call'] body {
+  overflow: hidden;
+}
+/* vue Coran : les vidéos ne recouvrent jamais le texte, la page leur laisse leur place */
+html[data-live='rail'] main {
+  padding-bottom: 16rem;
 }
 @media (min-width: 1024px) {
-  html[data-live='open'] main {
-    padding-left: 24rem;
+  html[data-live='rail'] main {
+    padding-bottom: 6rem;
+  }
+  /* toute la page (barres du lecteur comprises) laisse la colonne des vidéos libre */
+  html[data-live='rail'] body {
+    padding-right: 14rem;
   }
 }

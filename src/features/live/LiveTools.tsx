@@ -34,8 +34,11 @@ import { displayName, useRoomInfo, type RoomInfo } from './room'
 export function LiveTools() {
   const info = useRoomInfo()
   const review = useBoard((s) => s.review)
+  // prof : la barre suit l'icône « Outils » de l'appel (un test en cours reste toujours visible)
+  const toolsOpen = useLive((s) => s.toolsOpen)
   if (review) return <ReviewBanner />
   if (!info) return null
+  if (info.isTeacher && !toolsOpen && !info.quiz) return null
   return (
     <div className="sticky top-14 z-30 -mx-3 mb-3 flex flex-col gap-2 border-b border-border bg-background/95 px-3 py-2 backdrop-blur" role="toolbar" aria-label="Outils de la salle">
       {info.isTeacher ? <TeacherBar info={info} /> : <StudentBar info={info} />}

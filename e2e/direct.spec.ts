@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { CLASS_ID, enter, LOCAL_SECRET, resetSessions, signIn, startSession, SUPABASE } from './helpers.js'
+import { CLASS_ID, dock, LOCAL_SECRET, resetSessions, signIn, startSession, SUPABASE } from './helpers.js'
 
 /**
  * Mises à jour en direct, sans recharger la page : un élève qui rejoint la classe apparaît chez
@@ -33,12 +33,31 @@ test('élève qui rejoint, séance qui démarre et se termine : visibles sans re
   await startSession(prof)
   await expect(amina.getByRole('link', { name: /Séance en cours/ })).toBeVisible({ timeout: 15_000 })
 
-  // l'élève entre, le prof termine : l'élève est prévenu sans recharger
-  await amina.getByRole('link', { name: /Séance en cours/ }).click()
-  await enter(amina)
+  // comme un appel : « Ustadh Karim vous appelle », on rejoint d'un geste
+  const call = amina.getByRole('alertdialog', { name: 'Ustadh Karim vous appelle' })
+  await expect(call).toBeVisible()
+  await call.getByRole('button', { name: 'Rejoindre le cours' }).click()
+  await expect(dock(amina)).toContainText('Salle principale', { timeout: 15_000 })
+  await expect(dock(amina).getByRole('button', { name: 'Ouvrir le Coran' })).toBeVisible()
+  await prof.getByRole('button', { name: "Revenir à l'appel" }).click()
+  await expect(dock(prof)).toContainText('Amina')
+  await amina.screenshot({ path: 'test-results/appel-eleve.png' })
+  await prof.screenshot({ path: 'test-results/appel-prof.png' })
+
+  // l'élève ouvre son Coran : le texte prend l'écran, les vidéos passent sur le côté
+  await amina.getByRole('button', { name: 'Ouvrir le Coran' }).click()
+  await expect(amina).toHaveURL(/\/lire\//)
+  await amina.screenshot({ path: 'test-results/appel-coran.png' })
+  // sur téléphone
+  await amina.setViewportSize({ width: 390, height: 844 })
+  await amina.screenshot({ path: 'test-results/appel-coran-mobile.png' })
+  await amina.getByRole('button', { name: "Revenir à l'appel" }).click()
+  await amina.screenshot({ path: 'test-results/appel-mobile.png' })
+  await amina.setViewportSize({ width: 1280, height: 800 })
+
+  // le prof termine : l'élève est prévenu sans recharger
   prof.on('dialog', (d) => void d.accept())
-  await prof.keyboard.press('Alt+d')
-  await prof.getByRole('dialog', { name: /Tableau de bord/ }).getByRole('button', { name: 'Terminer la séance' }).click()
+  await prof.getByRole('button', { name: 'Terminer la séance' }).first().click()
   await expect(amina.getByRole('button', { name: 'Voir mon récapitulatif' })).toBeVisible({ timeout: 20_000 })
 
   // nettoyage

@@ -298,5 +298,31 @@
     "reviewBanner": "Révision de la séance « {{title}} » : corrections et annotations du professeur.",
     "reviewExit": "Quitter la révision",
     "student": "Élève"
+  },
+  "call": {
+    "quran": "Coran",
+    "quranLabel": "Ouvrir le Coran",
+    "grid": "Appel",
+    "gridLabel": "Revenir à l'appel",
+    "mic": "Micro",
+    "camera": "Caméra",
+    "hand": "Main",
+    "students": "Élèves",
+    "studentsLabel": "Élèves et parole",
+    "rooms": "Salles",
+    "roomsLabel": "Salles et binômes",
+    "tools": "Outils",
+    "toolsLabel": "Outils du prof (crayon, corriger…)",
+    "announce": "Annonce",
+    "announceLabel": "Annonce et retour commun",
+    "end": "Terminer",
+    "leave": "Quitter",
+    "incoming": "{{name}} vous appelle",
+    "incomingClass": "{{name}} · cours en direct",
+    "join": "Rejoindre",
+    "joinLabel": "Rejoindre le cours",
+    "later": "Plus tard",
+    "muted": "Micro coupé",
+    "alone": "En attente des autres participants…"
   }
 }
