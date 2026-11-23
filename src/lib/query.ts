@@ -82,6 +82,23 @@ export function invalidate(prefix: string) {
   emit()
 }
 
+/**
+ * Quand on revient sur l'onglet (téléphone sorti de veille, autre application…), tout ce qui
+ * est affiché se recharge : rien ne reste périmé si un événement en direct a été manqué.
+ */
+let lastFocus = 0
+function onFocus() {
+  if (document.visibilityState !== 'visible' || Date.now() - lastFocus < 5_000) return
+  lastFocus = Date.now()
+  // (sauf les adresses temporaires des enregistrements : les recharger couperait la lecture)
+  for (const [k, entry] of cache) if (!k.startsWith('audio:')) cache.set(k, { ...entry, stale: true })
+  emit()
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('focus', onFocus)
+  document.addEventListener('visibilitychange', onFocus)
+}
+
 export function clearQueries() {
   cache.clear()
   emit()

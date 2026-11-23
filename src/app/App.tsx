@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { RequireAuth } from '@/features/auth/RequireAuth'
 import { useAuth } from '@/features/auth/store'
 import { resumeLiveSession, useLive } from '@/features/live/store'
+import { subscribeAppChanges } from '@/services/realtime'
 import { useApplyTheme } from '@/features/settings/useApplyTheme'
 import { ContinueTestPage } from './pages/ContinueTestPage'
 import { HomePage } from './pages/HomePage'
@@ -84,6 +85,8 @@ function LiveLayer() {
   useEffect(() => {
     if (signedIn) resumeLiveSession()
   }, [signedIn])
+  // séances, classes, devoirs, plans : mis à jour en direct sur toutes les pages
+  useEffect(() => (signedIn ? subscribeAppChanges() : undefined), [signedIn])
   if (signedIn && !sessionId && ended) return <EndedNotice id={ended.id} title={ended.title} />
   if (!signedIn || !sessionId) return null
   return (

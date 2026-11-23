@@ -184,7 +184,10 @@ export function subscribeSession(sessionId: string, onChange: () => void) {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'live_rooms', filter: `session_id=eq.${sessionId}` }, bump)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'live_participants', filter: `session_id=eq.${sessionId}` }, bump)
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'live_announcements', filter: `session_id=eq.${sessionId}` }, bump)
-    .subscribe()
+    // (ré)abonné, par exemple après une coupure du réseau ou du tunnel : on rattrape ce qui a pu être manqué
+    .subscribe((status) => {
+      if (status === 'SUBSCRIBED') bump()
+    })
   return () => {
     if (timer) clearTimeout(timer)
     void db.removeChannel(channel)

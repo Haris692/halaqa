@@ -30,6 +30,11 @@ interface LiveStore {
 const STORAGE_KEY = 'halaqa.live'
 let unsubscribe: (() => void) | null = null
 let heartbeat: ReturnType<typeof setInterval> | null = null
+let fallback: ReturnType<typeof setInterval> | null = null
+const FALLBACK_MS = 15_000
+const onVisible = () => {
+  if (document.visibilityState === 'visible') void useLive.getState().refresh()
+}
 
 export const useLive = create<LiveStore>()((set, get) => ({
   sessionId: null,
@@ -58,6 +63,12 @@ export const useLive = create<LiveStore>()((set, get) => ({
         const me = useAuth.getState().profile?.id
         if (me && get().sessionId) void updateMe(sessionId, me, { last_seen_at: new Date().toISOString() }).catch(() => undefined)
       }, 30_000)
+      // filet de sécurité si un événement du temps réel se perd (coupure, mise en veille) :
+      // rechargement régulier tant que l'onglet est visible, et dès qu'on y revient
+      fallback = setInterval(() => {
+        if (document.visibilityState === 'visible') void get().refresh()
+      }, FALLBACK_MS)
+      document.addEventListener('visibilitychange', onVisible)
     } catch (e) {
       set({ error: e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e) })
     }
@@ -68,6 +79,9 @@ export const useLive = create<LiveStore>()((set, get) => ({
     unsubscribe = null
     if (heartbeat) clearInterval(heartbeat)
     heartbeat = null
+    if (fallback) clearInterval(fallback)
+    fallback = null
+    document.removeEventListener('visibilitychange', onVisible)
     sessionStorage.removeItem(STORAGE_KEY)
     set({ sessionId: null, state: null, error: null, dashboardOpen: false })
   },
