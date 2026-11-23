@@ -333,6 +333,10 @@
       "missing": "Pour parler : branchez un micro ou un casque, puis touchez Micro.",
       "busy": "Pour parler : fermez l'appli qui utilise le micro, puis touchez Micro."
     },
+    "lockedBy": "{{name}} a la main",
+    "share": "Partager",
+    "shareLabel": "Prendre la main : les élèves voient votre Coran",
+    "unshare": "Rendre la main",
     "deviceHow": "Comment parler ?",
     "deviceClose": "Masquer"
   }

@@ -24,6 +24,7 @@ import {
   MicOff,
   PenLine,
   PhoneOff,
+  ScreenShare,
   Signal,
   SignalLow,
   Users,
@@ -42,9 +43,12 @@ import { useAuth } from '@/features/auth/store'
 import { errorMessage } from '@/features/auth/errors'
 import { cn } from '@/lib/utils'
 import { chooseRoom, endSession, liveToken, updateMe, type LiveParticipant, type LiveState } from '@/services/live'
+import { setRoomLeader } from '@/services/tools'
 import { useBoard } from './board'
 import { announceJoin, attachRoom, BUS_TOPIC, deliver, onMessage, publish } from './bus'
 import { ErrorSummaryCard } from './ErrorSummary'
+import { LeaderLock, useLeaderLock } from './LeaderLock'
+import { useRoomInfo } from './room'
 import { deviceIssueOf, myParticipant, useLive } from './store'
 
 const Dashboard = lazy(() => import('./Dashboard').then((m) => ({ default: m.Dashboard })))
@@ -134,8 +138,10 @@ export function LiveDock() {
   return (
     <>
       <Announcement state={state} />
+      <LeaderLock />
       <section
         aria-label={t('dock.label')}
+        data-live-dock
         data-view={view}
         className={cn(
           'call-surface fixed z-40 flex flex-col overflow-hidden text-white',
@@ -161,6 +167,9 @@ export function LiveDock() {
 
         {conn ? (
           <LiveKitRoom
+            // changer de salle = autre salle LiveKit : un nouveau jeton ne suffit pas (« already connected »),
+            // on se déconnecte de l'ancienne et on se connecte à la nouvelle
+            key={conn.roomId}
             token={conn.token}
             serverUrl={conn.url}
             connect
@@ -557,6 +566,18 @@ function CallBar({ state, me, teacher }: { state: LiveState | null; me: LivePart
     const passage = state?.session.passage as { surah: number; from: number } | null | undefined
     if (!inReader) navigate(passage ? `/lire/${passage.surah}?v=${passage.from}` : '/lire/1')
   }
+  // prise de main (comme un partage d'écran) : le prof passe sur son Coran, les élèves de la salle le suivent
+  const { locked } = useLeaderLock()
+  const room = useRoomInfo()?.room
+  const leading = !!room && !!me && room.leader_id === me.user_id
+  const toggleShare = () => {
+    if (!room) return
+    if (!leading) openQuran()
+    void setRoomLeader(room.id, !leading).then(
+      () => live().refresh(),
+      () => undefined,
+    )
+  }
   const end = () => {
     if (!state || !confirm(t('dashboard.endConfirm'))) return
     void endSession(state.session.id).then(
@@ -598,10 +619,20 @@ function CallBar({ state, me, teacher }: { state: LiveState | null; me: LivePart
           pressed={handUp}
         />
       )}
-      {view === 'call' ? (
+      {locked ? null : view === 'call' ? (
         <BarButton icon={<BookOpen />} label={t('call.quran')} aria={t('call.quranLabel')} onClick={openQuran} />
       ) : (
         <BarButton icon={<LayoutGrid />} label={t('call.grid')} aria={t('call.gridLabel')} onClick={() => live().setView('call')} />
+      )}
+      {teacher && room && (
+        <BarButton
+          icon={<ScreenShare />}
+          label={leading ? t('call.unshare') : t('call.share')}
+          aria={leading ? t('call.unshare') : t('call.shareLabel')}
+          active={leading}
+          pressed={leading}
+          onClick={toggleShare}
+        />
       )}
       {teacher && (
         <>

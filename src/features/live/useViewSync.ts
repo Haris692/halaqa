@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { useNavigate } from 'react-router'
 import { followTarget, sameView, type ViewState } from '@/core/live/tools'
 import { parseVerseKey, type VerseKey } from '@/core/quran/types'
 import type { RecitationPlayer } from '@/services/audio/recitation-player'
@@ -61,16 +62,23 @@ export function useViewSync(opts: {
   const target = info ? followTarget({ me: info.me, isTeacher: info.isTeacher, leaderId: info.leaderId, chosen: followChoice }) : null
   const targetView = useBoard((s) => (target ? s.views[target] : undefined))
   const followsLeader = !!info && target === info.leaderId
+  // le prof a la main : comme un partage d'écran, l'élève prend aussi son mode (lecture ou Mushaf)
+  const locked = followsLeader && !!info && !info.isTeacher
+  const navigate = useNavigate()
   const applied = useRef<ViewState | null>(null)
   const goToRef = useRef(opts.goTo)
   goToRef.current = opts.goTo
   useEffect(() => {
     if (!targetView) return
+    if (locked && targetView.mode !== viewRef.current.mode) {
+      applied.current = targetView
+      return void navigate(viewRoute(targetView))
+    }
     if (applied.current && sameView(applied.current, targetView)) return
     const moved = !applied.current || applied.current.verse !== targetView.verse || applied.current.page !== targetView.page
     applied.current = targetView
     if (moved) goToRef.current(targetView)
-  }, [targetView])
+  }, [targetView, locked, navigate])
   useEffect(() => {
     applied.current = null
   }, [target])
@@ -94,6 +102,13 @@ export function useViewSync(opts: {
       player.pause()
     }
   }, [followsLeader, player, targetView, opts.playerSurah])
+}
+
+/** Adresse du lecteur qui montre cette vue (son mode, sa page ou son verset). */
+export function viewRoute(v: Pick<ViewState, 'mode' | 'verse' | 'page'>): string {
+  if (v.mode === 'mushaf') return `/page/${v.page}`
+  const { surah, verse } = parseVerseKey(v.verse)
+  return `/lire/${surah}?v=${verse}`
 }
 
 /** Premier verset visible en mode lecture (sous la barre du lecteur et celle des outils). */

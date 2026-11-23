@@ -74,6 +74,10 @@ test('outils du prof : vue partagée, crayon, corrections, test, récapitulatif'
   await expect(word(amina, '114:2:1')).toHaveClass(/corr-error/)
   await expect(word(bilal, '114:2:1')).not.toHaveClass(/corr-error/)
 
+  // ---- le prof rend la main : les élèves peuvent de nouveau agir sur leur lecteur
+  await toolbar(prof).getByRole('button', { name: 'Rendre la main' }).click()
+  await expect(bilal.getByTestId('leader-lock')).toHaveCount(0)
+
   // ---- binôme : Bilal marque une erreur d'Amina, le prof la confirme
   await toolbar(bilal).getByRole('button', { name: /Marquer les erreurs : Amina/ }).click()
   await word(bilal, '114:3:1').click()

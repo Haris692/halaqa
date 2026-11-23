@@ -359,6 +359,12 @@
 html[data-live='call'] body {
   overflow: hidden;
 }
+/* prise de main par le prof : l'élève ne fait plus défiler la page (le prof la fait défiler pour lui) */
+html[data-locked='true'],
+html[data-locked='true'] body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
 /* vue Coran : les vidéos ne recouvrent jamais le texte, la page leur laisse leur place */
 html[data-live='rail'] main {
   padding-bottom: 16rem;

@@ -110,6 +110,15 @@ function DrawingOverlay({
       .filter((s) => hitsPolyline(geometryRef.current.get(s.id)!.points, p, 10))
       .map((s) => s.id)
     useBoard.getState().erase(ids)
+    // la gomme efface aussi les surlignages et soulignements des mots touchés
+    const touched = new Set(
+      wordRects(surface)
+        .filter(({ rect: r }) => clientX >= r.left - 2 && clientX <= r.left + r.width + 2 && clientY >= r.top - 2 && clientY <= r.top + r.height + 2)
+        .map((w) => w.id),
+    )
+    if (!touched.size) return
+    for (const m of useBoard.getState().annotations.marks)
+      if ((info.isTeacher || m.author === info.me) && m.words.some((w) => touched.has(w))) useBoard.getState().removeMark(m.id)
   }
 
   const addPoint = (x: number, y: number) => {

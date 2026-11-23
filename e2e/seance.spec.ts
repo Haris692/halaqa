@@ -56,8 +56,10 @@ test('séance : talqîn, main levée, salles, annonce, rappel', async ({ browser
   const switchMs = Date.now() - started
   console.log(`bascule en salle : ${switchMs} ms`)
   expect(switchMs).toBeLessThan(2_000)
-  // les deux élèves se retrouvent dans la même salle LiveKit
+  // les deux élèves se retrouvent dans la même salle LiveKit… et quittent celle du prof
   await expect(dock(amina)).toContainText('Bilal')
+  await expect(dock(prof).getByText('Amina', { exact: true })).toHaveCount(0, { timeout: 10_000 })
+  await expect(dock(amina).getByText('Ustadh Karim', { exact: true })).toHaveCount(0)
 
   // le prof passe dans la salle
   await dashboard.getByRole('button', { name: 'Rejoindre' }).last().click()
