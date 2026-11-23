@@ -10,6 +10,18 @@ import { fetchState, joinSession, subscribeSession, updateMe, type LiveParticipa
 
 export type CallView = 'call' | 'quran'
 export type TeacherPanel = 'all' | 'students' | 'rooms' | 'announce'
+/** micro (ou caméra) indisponible : refusé par le navigateur, absent, ou pris par une autre appli */
+export type DeviceIssue = 'blocked' | 'missing' | 'busy'
+
+/** Erreur d'accès au micro/caméra → raison affichable ; null si ce n'est pas un problème d'appareil. */
+export function deviceIssueOf(e: unknown): DeviceIssue | null {
+  const name = (e as { name?: string } | null)?.name ?? ''
+  const msg = (e as { message?: string } | null)?.message ?? ''
+  if (name === 'NotAllowedError' || name === 'SecurityError' || /permission|not allowed|dismissed/i.test(msg)) return 'blocked'
+  if (name === 'NotFoundError' || name === 'OverconstrainedError' || /requested device not found|no device/i.test(msg)) return 'missing'
+  if (name === 'NotReadableError' || name === 'AbortError' || /could not start|in use|not readable/i.test(msg)) return 'busy'
+  return null
+}
 
 interface LiveStore {
   sessionId: string | null
@@ -17,6 +29,10 @@ interface LiveStore {
   error: string | null
   /** choix d'entrée : micro, caméra, audio seul (connexions faibles) */
   prefs: { mic: boolean; camera: boolean; audioOnly: boolean }
+  /** micro indisponible : on reste dans l'appel, en écoute */
+  device: DeviceIssue | null
+  /** compteur d'échecs (une bande masquée réapparaît au prochain échec) */
+  deviceSeq: number
   /** appel en plein écran, ou Coran à l'écran avec les vidéos sur le côté */
   view: CallView
   /** panneau du prof ouvert (élèves, salles, annonce ; « all » = tableau de bord complet, Alt+D) */
@@ -32,6 +48,7 @@ interface LiveStore {
   leave: () => void
   refresh: () => Promise<void>
   setPrefs: (p: Partial<LiveStore['prefs']>) => void
+  setDevice: (device: DeviceIssue | null) => void
   setView: (view: CallView) => void
   setPanel: (panel: TeacherPanel | null) => void
   setToolsOpen: (open: boolean) => void
@@ -62,6 +79,8 @@ export const useLive = create<LiveStore>()((set, get) => ({
   state: null,
   error: null,
   prefs: { mic: true, camera: false, audioOnly: false },
+  device: null,
+  deviceSeq: 0,
   view: 'call',
   panel: null,
   toolsOpen: true,
@@ -73,7 +92,7 @@ export const useLive = create<LiveStore>()((set, get) => ({
     if (get().sessionId === sessionId && get().state) return
     get().leave()
     // comme un appel : on arrive sur la grille des participants
-    set({ sessionId, error: null, view: 'call', panel: null })
+    set({ sessionId, error: null, view: 'call', panel: null, device: null })
     try {
       await joinSession(sessionId)
       sessionStorage.setItem(STORAGE_KEY, sessionId)
@@ -127,6 +146,9 @@ export const useLive = create<LiveStore>()((set, get) => ({
 
   setPrefs: (p) => {
     set({ prefs: { ...get().prefs, ...p } })
+  },
+  setDevice: (device) => {
+    set({ device, deviceSeq: get().deviceSeq + 1 })
   },
   setView: (view) => {
     set({ view })

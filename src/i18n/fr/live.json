@@ -74,8 +74,7 @@
     "expand": "Agrandir le panneau de séance",
     "chooseRoom": "Choisissez votre salle :",
     "focus": "Verset du prof : {{verse}} — y aller",
-    "announcement": "Annonce du professeur",
-    "deviceDenied": "Le navigateur a refusé l'accès au micro ou à la caméra. Vous entendez la séance ; autorisez l'accès (icône à gauche de l'adresse) puis réactivez le micro."
+    "announcement": "Annonce du professeur"
   },
   "tile": {
     "muted": "Micro coupé",
@@ -323,6 +322,18 @@
     "joinLabel": "Rejoindre le cours",
     "later": "Plus tard",
     "muted": "Micro coupé",
-    "alone": "En attente des autres participants…"
+    "alone": "En attente des autres participants…",
+    "device": {
+      "blocked": "Micro bloqué · vous écoutez",
+      "missing": "Aucun micro · vous écoutez",
+      "busy": "Micro occupé · vous écoutez"
+    },
+    "deviceHelp": {
+      "blocked": "Pour parler : touchez le cadenas à gauche de l'adresse, autorisez le micro, puis touchez Micro.",
+      "missing": "Pour parler : branchez un micro ou un casque, puis touchez Micro.",
+      "busy": "Pour parler : fermez l'appli qui utilise le micro, puis touchez Micro."
+    },
+    "deviceHow": "Comment parler ?",
+    "deviceClose": "Masquer"
   }
 }

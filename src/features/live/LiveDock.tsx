@@ -13,7 +13,7 @@ import {
   isTrackReference,
   type TrackReferenceOrPlaceholder,
 } from '@livekit/components-react'
-import { ConnectionQuality, ConnectionState, RoomEvent, Track, type RemoteTrackPublication } from 'livekit-client'
+import { ConnectionQuality, ConnectionState, MediaDeviceFailure, RoomEvent, Track, type RemoteTrackPublication } from 'livekit-client'
 import {
   BookOpen,
   DoorOpen,
@@ -30,6 +30,7 @@ import {
   Video,
   VideoOff,
   Volume2,
+  X,
 } from 'lucide-react'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -44,7 +45,7 @@ import { chooseRoom, endSession, liveToken, updateMe, type LiveParticipant, type
 import { useBoard } from './board'
 import { announceJoin, attachRoom, BUS_TOPIC, deliver, onMessage, publish } from './bus'
 import { ErrorSummaryCard } from './ErrorSummary'
-import { myParticipant, useLive } from './store'
+import { deviceIssueOf, myParticipant, useLive } from './store'
 
 const Dashboard = lazy(() => import('./Dashboard').then((m) => ({ default: m.Dashboard })))
 
@@ -167,11 +168,14 @@ export function LiveDock() {
             video={prefs.camera && !prefs.audioOnly}
             options={{ adaptiveStream: true, dynacast: true }}
             onError={(e) => {
-              // micro ou caméra refusés par le navigateur : on reste dans la séance, en écoute
-              if (e.name === 'NotAllowedError' || /permission denied|not allowed/i.test(e.message)) {
-                useLive.getState().setPrefs({ mic: false, camera: false })
-                setConnError(t('dock.deviceDenied'))
-              } else setConnError(errorMessage(t, e))
+              // les soucis de micro/caméra sont traités par onMediaDeviceFailure : on reste dans l'appel
+              if (!deviceIssueOf(e)) setConnError(errorMessage(t, e))
+            }}
+            onMediaDeviceFailure={(failure, kind) => {
+              // signalé quel que soit l'appel qui a demandé l'appareil (entrée, bouton Micro…)
+              if (kind === 'videoinput') return useLive.getState().setPrefs({ camera: false })
+              useLive.getState().setPrefs({ mic: false })
+              useLive.getState().setDevice(failure === MediaDeviceFailure.NotFound ? 'missing' : failure === MediaDeviceFailure.DeviceInUse ? 'busy' : 'blocked')
             }}
             className="flex min-h-0 flex-1 flex-col"
           >
@@ -186,6 +190,7 @@ export function LiveDock() {
                 <ErrorSummaryCard sessionId={state.session.id} compact />
               </div>
             )}
+            <DeviceNotice />
             <CallBar state={state} me={me} teacher={teacher} />
           </LiveKitRoom>
         ) : (
@@ -463,6 +468,7 @@ function BarButton({
   disabled = false,
   pressed,
   badge,
+  alert = false,
   title,
 }: {
   icon: React.ReactNode
@@ -474,6 +480,8 @@ function BarButton({
   disabled?: boolean
   pressed?: boolean
   badge?: number
+  /** pastille ambre : l'appareil est indisponible (micro bloqué…) */
+  alert?: boolean
   title?: string | undefined
 }) {
   return (
@@ -496,6 +504,11 @@ function BarButton({
             {badge}
           </span>
         ) : null}
+        {alert && (
+          <span aria-hidden className="absolute -top-0.5 -right-0.5 flex size-5 items-center justify-center rounded-full bg-amber-500 text-[12px] font-bold text-[#15201a]">
+            !
+          </span>
+        )}
       </button>
       <span className="max-w-full truncate text-[11px] text-white/75">{label}</span>
     </div>
@@ -510,6 +523,7 @@ function CallBar({ state, me, teacher }: { state: LiveState | null; me: LivePart
   const permissions = useLocalParticipantPermissions()
   const connection = useConnectionState()
   const prefs = useLive((s) => s.prefs)
+  const device = useLive((s) => s.device)
   const view = useLive((s) => s.view)
   const toolsOpen = useLive((s) => s.toolsOpen)
   const canPublish = permissions?.canPublish ?? true
@@ -517,16 +531,21 @@ function CallBar({ state, me, teacher }: { state: LiveState | null; me: LivePart
   const hands = state?.participants.filter((p) => !p.is_teacher && p.hand_raised_at).length ?? 0
   const live = useLive.getState
 
-  const toggleMic = async () => {
-    const next = !localParticipant.isMicrophoneEnabled
-    live().setPrefs({ mic: next })
-    await localParticipant.setMicrophoneEnabled(next).catch(() => undefined)
+  // micro ou caméra indisponibles : on reste en écoute, la bande « Micro bloqué » explique quoi faire
+  const toggle = async (kind: 'mic' | 'camera') => {
+    const next = kind === 'mic' ? !localParticipant.isMicrophoneEnabled : !localParticipant.isCameraEnabled
+    live().setPrefs({ [kind]: next })
+    try {
+      if (kind === 'mic') await localParticipant.setMicrophoneEnabled(next)
+      else await localParticipant.setCameraEnabled(next)
+      if (next && kind === 'mic') live().setDevice(null)
+    } catch {
+      // la raison (bloqué, absent, occupé) arrive par onMediaDeviceFailure
+      live().setPrefs({ [kind]: false })
+    }
   }
-  const toggleCam = async () => {
-    const next = !localParticipant.isCameraEnabled
-    live().setPrefs({ camera: next })
-    await localParticipant.setCameraEnabled(next).catch(() => undefined)
-  }
+  const toggleMic = () => toggle('mic')
+  const toggleCam = () => toggle('camera')
   const toggleHand = () => {
     if (!state || !me) return
     void updateMe(state.session.id, me.user_id, { hand_raised_at: handUp ? null : new Date().toISOString() })
@@ -557,6 +576,7 @@ function CallBar({ state, me, teacher }: { state: LiveState | null; me: LivePart
         aria={localParticipant.isMicrophoneEnabled ? t('controls.micOff') : t('controls.micOn')}
         onClick={() => void toggleMic()}
         active={localParticipant.isMicrophoneEnabled}
+        alert={!!device && !localParticipant.isMicrophoneEnabled}
         disabled={!canPublish}
         title={canPublish ? undefined : t('controls.floorTaken')}
       />
@@ -621,6 +641,35 @@ function CallBar({ state, me, teacher }: { state: LiveState | null; me: LivePart
       {connection !== ConnectionState.Connected && (
         <p className="w-full text-center text-[11px] text-white/60">{t(`connection.${connection}`, { defaultValue: connection })}</p>
       )}
+    </div>
+  )
+}
+
+/**
+ * Micro refusé, absent ou occupé : on est bien dans l'appel, en écoute. Une ligne calme le dit,
+ * « Comment parler ? » explique quoi faire ; elle disparaît dès que le micro marche.
+ */
+function DeviceNotice() {
+  const { t } = useTranslation('live')
+  const device = useLive((s) => s.device)
+  const seq = useLive((s) => s.deviceSeq)
+  const [open, setOpen] = useState(false)
+  // masquée jusqu'au prochain échec (nouvel essai du bouton Micro)
+  const [hidden, setHidden] = useState<number | null>(null)
+  if (!device || hidden === seq) return null
+  return (
+    <div role="status" className="mx-auto mt-1 flex max-w-[calc(100%-1rem)] flex-col items-center gap-1 rounded-xl bg-amber-500/15 px-3 py-1.5 text-center text-xs text-amber-100">
+      <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
+        <MicOff className="size-3.5 shrink-0" aria-hidden />
+        <span>{t(`call.device.${device}`)}</span>
+        <button type="button" className="underline underline-offset-2 hover:text-white" onClick={() => setOpen(!open)} aria-expanded={open}>
+          {t('call.deviceHow')}
+        </button>
+        <button type="button" className="rounded-full p-0.5 hover:bg-white/10" onClick={() => setHidden(seq)} aria-label={t('call.deviceClose')} title={t('call.deviceClose')}>
+          <X className="size-3.5" />
+        </button>
+      </p>
+      {open && <p className="text-amber-50/90">{t(`call.deviceHelp.${device}`)}</p>}
     </div>
   )
 }

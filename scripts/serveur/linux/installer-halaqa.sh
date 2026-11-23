@@ -8,6 +8,9 @@ cp $SRC/livekit.yaml $H/livekit/livekit.yaml
 # LiveKit sous Linux : interface réseau eth1 (mode mirrored), signalisation aussi joignable par les conteneurs
 sed -i 's/^      - Ethernet$/      - eth1/' $H/livekit/livekit.yaml
 sed -i 's/^  - 127.0.0.1$/  - 127.0.0.1\n  - 172.17.0.1/' $H/livekit/livekit.yaml
+# annoncer aussi l'adresse du réseau local : sans autorisation micro/caméra, Chrome masque les
+# adresses locales du navigateur, et un appareil de la maison ne joindrait le serveur que par la box
+grep -q advertise_internal_ip $H/livekit/livekit.yaml || sed -i 's/^  use_external_ip: true$/&\n  advertise_internal_ip: true/' $H/livekit/livekit.yaml
 chmod 600 $H/docker/.env $H/livekit/livekit.yaml
 # Docker Engine Linux : host.docker.internal n'existe pas par défaut
 cd $H/docker
