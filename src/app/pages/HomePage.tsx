@@ -1,4 +1,4 @@
-import { BookOpen, FlaskConical, GraduationCap, Navigation, PlayCircle, Settings } from 'lucide-react'
+import { BookOpen, FlaskConical, GraduationCap, Navigation, PlayCircle, Settings, Smile } from 'lucide-react'
 import { AccountHomeLinks, AccountButton } from '@/features/auth/AccountLinks'
 import { LiveBanner } from '@/features/live/LiveBanner'
 import { useState } from 'react'
@@ -76,6 +76,11 @@ export function HomePage() {
         <Button asChild variant="outline" size="touch" className="h-14 justify-start sm:col-span-2">
           <Link to="/entrainement">
             <GraduationCap /> {t('home.training')}
+          </Link>
+        </Button>
+        <Button asChild variant="outline" size="touch" className="h-14 justify-start sm:col-span-2">
+          <Link to="/lettres">
+            <Smile /> {t('makharij:home')}
           </Link>
         </Button>
       </div>

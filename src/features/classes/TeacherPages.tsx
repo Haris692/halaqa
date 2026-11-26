@@ -1,3 +1,4 @@
+import { DocumentsCard } from '@/features/documents/DocumentsCard'
 import { Copy, Plus, RefreshCw, Share2, Trash2, UserMinus, Users } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -191,6 +192,7 @@ export function ClassPage() {
       </div>
 
       <SessionsCard classId={c.id} />
+      <DocumentsCard classId={c.id} teacher />
       <ClassOverviewCard classId={c.id} />
 
       <ClassSettings

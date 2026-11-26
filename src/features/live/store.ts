@@ -9,7 +9,7 @@ import { fetchState, joinSession, subscribeSession, updateMe, type LiveParticipa
  */
 
 export type CallView = 'call' | 'quran'
-export type TeacherPanel = 'all' | 'students' | 'rooms' | 'announce'
+export type TeacherPanel = 'all' | 'students' | 'rooms' | 'announce' | 'present'
 /** micro (ou caméra) indisponible : refusé par le navigateur, absent, ou pris par une autre appli */
 export type DeviceIssue = 'blocked' | 'missing' | 'busy'
 

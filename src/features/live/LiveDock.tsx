@@ -24,6 +24,7 @@ import {
   MicOff,
   PenLine,
   PhoneOff,
+  Presentation,
   ScreenShare,
   Signal,
   SignalLow,
@@ -43,11 +44,13 @@ import { useAuth } from '@/features/auth/store'
 import { errorMessage } from '@/features/auth/errors'
 import { cn } from '@/lib/utils'
 import { chooseRoom, endSession, liveToken, updateMe, type LiveParticipant, type LiveState } from '@/services/live'
+import { setShared } from '@/services/documents'
 import { setRoomLeader } from '@/services/tools'
 import { useBoard } from './board'
 import { announceJoin, attachRoom, BUS_TOPIC, deliver, onMessage, publish } from './bus'
 import { ErrorSummaryCard } from './ErrorSummary'
 import { LeaderLock, useLeaderLock } from './LeaderLock'
+import { PresentPanel, SharedStage, useFollowShared, useShared } from './Present'
 import { useRoomInfo } from './room'
 import { deviceIssueOf, myParticipant, useLive } from './store'
 
@@ -109,6 +112,8 @@ export function LiveDock() {
     }
   }, [])
   useBoardDefaults(state, roomId, teacher)
+  useFollowShared()
+  const shared = useShared()
 
   // raccourci clavier du tableau de bord (prof) : Alt+D
   useEffect(() => {
@@ -191,7 +196,18 @@ export function LiveDock() {
             <RoomAudioRenderer />
             <RoomBridge />
             <PermissionWatcher />
-            {state && <Tiles state={state} layout={view === 'call' ? 'grid' : 'rail'} />}
+            {state &&
+              (shared && view === 'call' ? (
+                // comme un partage d'écran : ce que montre le prof en grand, les vidéos sur le côté
+                <div className="flex min-h-0 flex-1 flex-col gap-2 lg:flex-row">
+                  <SharedStage state={state} shared={shared} teacher={teacher} className="min-h-0 flex-1" />
+                  <div className="flex shrink-0 flex-col lg:w-56">
+                    <Tiles state={state} layout="rail" />
+                  </div>
+                </div>
+              ) : (
+                <Tiles state={state} layout={view === 'call' ? 'grid' : 'rail'} />
+              ))}
             {view === 'call' && state && me && <RoomChooser state={state} me={me} />}
             {state && <FocusVerse state={state} />}
             {state?.session.show_summary && !teacher && (
@@ -206,7 +222,8 @@ export function LiveDock() {
           <p className="flex-1 px-3 py-3 text-sm text-white/70">{t('dock.connecting')}</p>
         )}
       </section>
-      {teacher && panel && (
+      {teacher && panel === 'present' && <PresentPanel />}
+      {teacher && panel && panel !== 'present' && (
         <Suspense fallback={null}>
           <Dashboard />
         </Suspense>
@@ -570,9 +587,14 @@ function CallBar({ state, me, teacher }: { state: LiveState | null; me: LivePart
   const { locked } = useLeaderLock()
   const room = useRoomInfo()?.room
   const leading = !!room && !!me && room.leader_id === me.user_id
+  const presenting = useShared()
   const toggleShare = () => {
     if (!room) return
-    if (!leading) openQuran()
+    if (!leading) {
+      openQuran()
+      if (state && presenting)
+        void setShared(state.session.id, null).catch(() => undefined)
+    }
     void setRoomLeader(room.id, !leading).then(
       () => live().refresh(),
       () => undefined,
@@ -632,6 +654,16 @@ function CallBar({ state, me, teacher }: { state: LiveState | null; me: LivePart
           active={leading}
           pressed={leading}
           onClick={toggleShare}
+        />
+      )}
+      {teacher && (
+        <BarButton
+          icon={<Presentation />}
+          label={t('call.present')}
+          aria={t('call.presentLabel')}
+          active={!!presenting}
+          pressed={!!presenting}
+          onClick={() => live().setPanel('present')}
         />
       )}
       {teacher && (

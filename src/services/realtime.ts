@@ -16,6 +16,7 @@ const WATCHED: Record<string, readonly string[]> = {
   homework_submissions: ['homework:', 'inbox', 'history', 'overview'],
   study_plans: ['plan:'],
   plan_checks: ['checks:'],
+  class_documents: ['documents:'],
 }
 
 export function subscribeAppChanges(): () => void {

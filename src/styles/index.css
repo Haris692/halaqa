@@ -378,3 +378,20 @@ html[data-live='rail'] main {
     padding-right: 14rem;
   }
 }
+
+/* bouche 3D (prononciation des lettres) */
+.mouth-3d {
+  background: radial-gradient(ellipse at 60% 40%, oklch(0.99 0.01 80), oklch(0.93 0.02 70));
+}
+:root.dark .mouth-3d {
+  background: radial-gradient(ellipse at 60% 40%, oklch(0.32 0.02 60), oklch(0.2 0.015 60));
+}
+.mouth-label {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: oklch(1 0 0 / 0.85);
+  color: oklch(0.3 0.02 60);
+  font: 500 11px/1.4 var(--font-ui);
+  white-space: nowrap;
+  box-shadow: 0 1px 2px oklch(0 0 0 / 0.15);
+}

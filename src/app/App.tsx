@@ -34,6 +34,7 @@ const RecapPage = lazy(() => import('@/features/live/RecapPage').then((m) => ({ 
 const LiveDock = lazy(() => import('@/features/live/LiveDock').then((m) => ({ default: m.LiveDock })))
 const StudentSpacePage = lazy(() => import('@/features/study/StudentSpacePage').then((m) => ({ default: m.StudentSpacePage })))
 const HomeworkPage = lazy(() => import('@/features/study/HomeworkPage').then((m) => ({ default: m.HomeworkPage })))
+const MakharijPage = lazy(() => import('@/features/makharij/MakharijPage').then((m) => ({ default: m.MakharijPage })))
 const AdminPage = lazy(() => import('@/features/admin/AdminPage').then((m) => ({ default: m.AdminPage })))
 
 const STAFF = ['teacher', 'admin'] as const
@@ -54,6 +55,7 @@ export function App() {
           <Route path="/inscription" element={<SignupPage />} />
           <Route path="/rejoindre/:code?" element={<JoinPage />} />
           <Route path="/confidentialite" element={<PrivacyPage />} />
+          <Route path="/lettres" element={<MakharijPage />} />
           <Route path="/compte" element={<RequireAuth><AccountPage /></RequireAuth>} />
           <Route path="/eleve" element={<RequireAuth roles={['student']}><StudentSpacePage /></RequireAuth>} />
           <Route path="/devoir/:id" element={<RequireAuth><HomeworkPage /></RequireAuth>} />

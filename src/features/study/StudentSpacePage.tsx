@@ -16,6 +16,7 @@ import { Notice, PageShell } from '@/features/ui/PageShell'
 import { useQuery } from '@/lib/query'
 import { listClasses, listProgress } from '@/services/accounts'
 import { getPlan, listHomework, upcomingSessions, type UpcomingSession } from '@/services/study'
+import { DocumentsCard } from '@/features/documents/DocumentsCard'
 import { HistoryCard } from './HistoryCard'
 import { dayFmt, parseIsoDate, shortDayFmt, useMeta, usePortionLabel } from './shared'
 import { WeekPlanView } from './WeekPlan'
@@ -42,6 +43,7 @@ export function StudentSpacePage() {
           <UpcomingCard />
           <ProgressSummaryCard studentId={profile.id} />
           <MyClassCard />
+          <MyDocuments />
         </div>
       </div>
       <HistoryCard studentId={profile.id} />
@@ -239,5 +241,18 @@ function MyClassCard() {
         )}
       </CardContent>
     </Card>
+  )
+}
+
+/** Documents déposés par le prof, pour chacune de mes classes. */
+function MyDocuments() {
+  const classes = useQuery('classes:mine', listClasses)
+  if (classes.status !== 'ready') return null
+  return (
+    <>
+      {classes.value.map((c) => (
+        <DocumentsCard key={c.id} classId={c.id} teacher={false} />
+      ))}
+    </>
   )
 }

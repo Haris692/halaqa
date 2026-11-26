@@ -1,0 +1,684 @@
+import * as THREE from 'three'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import {
+  AIRWAY,
+  ARCH_LOWER,
+  ARCH_UPPER,
+  CHIN,
+  EPIGLOTTIS,
+  FOLD_BACK,
+  FOLD_FRONT,
+  JAW_PIVOT,
+  LABELS,
+  LOWER_LIP,
+  MAXILLA,
+  NECK,
+  PALATE,
+  SKULL,
+  TONGUE_BELOW,
+  UPPER_LIP,
+  VELUM,
+  VELUM_DOWN,
+  VELUM_PIVOT,
+  VELUM_UP,
+  tongueWidth,
+  type Tongue,
+} from './anatomy'
+import { bend, halfSlab, INCISOR, outline, smoothChain, type Pt } from './geometry'
+import { poseOf, REST, type LipShape, type Pose, type Spot } from './poses'
+
+/**
+ * Bouche en coupe, en 3D (three.js) : on voit la coupe du milieu comme sur un schéma des
+ * makhārij, et l'on peut tourner pour voir la langue, les dents et le palais en volume.
+ * Pour chaque lettre, la langue, la mâchoire, les lèvres et le voile du palais prennent leur
+ * position ; le point de sortie s'allume et de petites bulles montrent le trajet de l'air.
+ */
+
+const LIPS: Record<LipShape, { u: [number, number, number, number]; l: [number, number, number, number] }> = {
+  // décalage x, décalage y, échelle y, échelle z (largeur de la bouche)
+  rest: { u: [0, 0, 1, 1], l: [0, 0, 1, 1] },
+  open: { u: [0, 0.08, 1, 1], l: [0, -0.08, 1, 1] },
+  closed: { u: [0, -0.1, 1, 1], l: [0, 0.19, 1, 1] },
+  pressed: { u: [0.02, -0.13, 0.92, 1], l: [0.02, 0.25, 0.92, 1] },
+  round: { u: [0.34, -0.03, 1.05, 0.62], l: [0.32, 0.1, 1.05, 0.62] },
+  spread: { u: [-0.08, 0.04, 0.96, 1.12], l: [-0.08, -0.04, 0.96, 1.12] },
+  labiodental: { u: [0, 0.05, 1, 1], l: [-0.3, 0.14, 1, 1] },
+}
+
+/** forme numérique d'une position (pour passer en douceur de l'une à l'autre) */
+type State = number[]
+const TONGUE_N = 10
+function toState(p: Pose): State {
+  const lips = LIPS[p.lips]
+  return [
+    ...p.tongue.flatMap((q) => [q[0], q[1]]),
+    p.jaw,
+    ...lips.u,
+    ...lips.l,
+    p.velum === 'up' ? VELUM_UP : VELUM_DOWN,
+    p.groove ?? 0,
+    p.wide ?? 0,
+    p.glottis === 'closed' ? 0.1 : p.glottis === 'open' ? -0.15 : 0,
+  ]
+}
+const S = { jaw: TONGUE_N * 2, upper: TONGUE_N * 2 + 1, lower: TONGUE_N * 2 + 5, velum: TONGUE_N * 2 + 9, groove: TONGUE_N * 2 + 10, wide: TONGUE_N * 2 + 11, fold: TONGUE_N * 2 + 12 }
+
+/** retourne une forme de haut en bas en gardant ses faces tournées vers l'extérieur */
+function flipY(g: THREE.BufferGeometry) {
+  g.scale(1, -1, 1)
+  for (const name of ['position', 'normal', 'uv']) {
+    const a = g.getAttribute(name) as THREE.BufferAttribute | undefined
+    if (!a) continue
+    for (let t = 0; t < a.count; t += 3)
+      for (let k = 0; k < a.itemSize; k++) {
+        const tmp = a.array[(t + 1) * a.itemSize + k]!
+        a.array[(t + 1) * a.itemSize + k] = a.array[(t + 2) * a.itemSize + k]!
+        a.array[(t + 2) * a.itemSize + k] = tmp
+      }
+  }
+}
+
+const deg = Math.PI / 180
+/** un point de la mâchoire du bas, mâchoire ouverte de `angle` degrés */
+function jawMove(p: readonly [number, number], angle: number): Pt {
+  const a = -angle * deg
+  const dx = p[0] - JAW_PIVOT[0]
+  const dy = p[1] - JAW_PIVOT[1]
+  return [JAW_PIVOT[0] + dx * Math.cos(a) - dy * Math.sin(a), JAW_PIVOT[1] + dx * Math.sin(a) + dy * Math.cos(a)]
+}
+const ss = THREE.MathUtils.smoothstep
+/** la langue suit la mâchoire, surtout à l'avant */
+const jawShare = (x: number) => 0.85 * ss(x, -0.5, 3.0)
+
+const COLORS = {
+  flesh: 0xe8b79c,
+  fleshCut: 0xf1cbb5,
+  mucosa: 0xd98c8a,
+  palateCut: 0xf2c6b6,
+  tongue: new THREE.Color(0xcf5a66),
+  tongueHl: new THREE.Color(0xf4b63f),
+  lips: 0xc76a70,
+  lipsCut: 0xd98688,
+  teeth: 0xf7f2e6,
+  velum: 0xd67d80,
+  deep: 0x5e2630,
+  air: 0x4fb0ff,
+  spot: 0xffc93c,
+}
+
+export interface MouthOptions {
+  labels: Record<string, string>
+  reducedMotion?: boolean
+}
+
+export class MouthScene {
+  private renderer: THREE.WebGLRenderer
+  private labelRenderer: CSS2DRenderer
+  private scene = new THREE.Scene()
+  private camera = new THREE.PerspectiveCamera(30, 1, 0.5, 200)
+  private controls: OrbitControls
+  private resize: ResizeObserver
+  private clock = new THREE.Clock()
+  private disposables: { dispose: () => void }[] = []
+
+  private jaw = new THREE.Group()
+  private velum = new THREE.Group()
+  private upperLip = new THREE.Group()
+  private lowerLip = new THREE.Group()
+  private foldFront!: THREE.Mesh
+  private foldBack!: THREE.Mesh
+  private tongue: THREE.Mesh
+  private lipMats: THREE.MeshStandardMaterial[] = []
+  private spots = new THREE.Group()
+  private labels = new THREE.Group()
+  private particles: THREE.InstancedMesh
+  private flow: { curve: THREE.CatmullRomCurve3; stopAt: number | null; lateral: [number, number] | null } | null = null
+  private air: { u: number; hold: boolean }[] = []
+
+  private from: State = toState(REST)
+  private to: State = toState(REST)
+  private cur: State = toState(REST)
+  private t = 1
+  private pose: Pose = REST
+  private shownPose: Pose | null = null
+  private dirty = true
+
+
+  constructor(
+    private container: HTMLElement,
+    private options: MouthOptions,
+  ) {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+    this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio))
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace
+    container.appendChild(this.renderer.domElement)
+    this.renderer.domElement.style.display = 'block'
+    this.renderer.domElement.style.touchAction = 'none'
+
+    this.labelRenderer = new CSS2DRenderer()
+    Object.assign(this.labelRenderer.domElement.style, { position: 'absolute', inset: '0', pointerEvents: 'none' })
+    container.appendChild(this.labelRenderer.domElement)
+
+    this.scene.add(new THREE.HemisphereLight(0xffffff, 0xb07868, 1.6))
+    const key = new THREE.DirectionalLight(0xffffff, 2.2)
+    key.position.set(8, 9, 14)
+    this.scene.add(key)
+    const fill = new THREE.DirectionalLight(0xffeedd, 0.7)
+    fill.position.set(-8, 1, 6)
+    this.scene.add(fill)
+
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement)
+    this.controls.enableDamping = true
+    this.controls.enablePan = false
+    this.controls.minDistance = 9
+    this.controls.maxDistance = 32
+    this.controls.minAzimuthAngle = -0.55
+    this.controls.maxAzimuthAngle = 0.95
+    this.controls.minPolarAngle = 0.9
+    this.controls.maxPolarAngle = 2.1
+    this.controls.target.set(1.7, -0.5, -0.6)
+    this.setView('angle')
+
+    this.buildStatic()
+    this.tongue = new THREE.Mesh(
+      new THREE.BufferGeometry(),
+      [this.tongueMat(0.6), this.tongueMat(0.5)],
+    )
+    this.scene.add(this.tongue)
+    this.scene.add(this.spots)
+    this.scene.add(this.labels)
+
+    const dot = new THREE.SphereGeometry(0.075, 10, 8)
+    this.disposables.push(dot)
+    this.particles = new THREE.InstancedMesh(dot, this.mat(COLORS.air, { transparent: true, opacity: 0.85, depthTest: false, emissive: 0x1d5f99 }), 30)
+    this.particles.renderOrder = 10
+    this.particles.frustumCulled = false
+    this.scene.add(this.particles)
+    this.air = Array.from({ length: 30 }, (_, i) => ({ u: i / 30, hold: false }))
+
+    this.buildLabels()
+    this.resize = new ResizeObserver(() => this.fit())
+    this.resize.observe(container)
+    this.fit()
+    this.renderer.setAnimationLoop(() => this.frame())
+  }
+
+  // ------------------------------------------------------------ API
+
+  setLetter(id: string | null, replay = false) {
+    const pose = poseOf(id)
+    this.from = replay ? toState(REST) : [...this.cur]
+    this.to = toState(pose)
+    this.pose = pose
+    this.t = this.options.reducedMotion ? 1 : 0
+    if (this.t === 1) this.cur = [...this.to]
+    this.shownPose = null
+    this.clearSpots()
+    this.dirty = true
+  }
+
+  setLabels(show: boolean) {
+    this.labels.visible = show
+  }
+
+  setView(view: 'side' | 'angle') {
+    const target = this.controls.target
+    const dist = 22
+    const [az, pol] = view === 'side' ? [0, Math.PI / 2] : [0.32, 1.4]
+    this.camera.position.set(
+      target.x + dist * Math.sin(pol) * Math.sin(az),
+      target.y + dist * Math.cos(pol),
+      target.z + dist * Math.sin(pol) * Math.cos(az),
+    )
+    this.camera.lookAt(target)
+    this.controls.update()
+  }
+
+  dispose() {
+    this.renderer.setAnimationLoop(null)
+    this.resize.disconnect()
+    this.controls.dispose()
+    this.scene.traverse((o) => {
+      if (o instanceof THREE.Mesh) {
+        o.geometry.dispose()
+        for (const m of Array.isArray(o.material) ? o.material : [o.material]) m.dispose()
+      }
+    })
+    for (const d of this.disposables) d.dispose()
+    this.renderer.dispose()
+    this.renderer.domElement.remove()
+    this.labelRenderer.domElement.remove()
+  }
+
+  // ------------------------------------------------------------ construction
+
+  /** partie de la langue qui travaille : jusqu'à 3 taches dorées calculées au pixel près */
+  private hl = { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] }
+  private tongueMat(roughness: number) {
+    const m = this.mat(COLORS.tongue.getHex(), { roughness })
+    m.onBeforeCompile = (shader) => {
+      shader.uniforms.uHl = this.hl
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vPos;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPos = position;')
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vPos;\nuniform vec4 uHl[3];')
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+          float k = 0.0;
+          for (int i = 0; i < 3; i++) {
+            if (uHl[i].w > 0.0) { vec3 d = vPos - uHl[i].xyz; k = max(k, exp(-dot(d, d) / (uHl[i].w * uHl[i].w))); }
+          }
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${COLORS.tongueHl.r.toFixed(3)}, ${COLORS.tongueHl.g.toFixed(3)}, ${COLORS.tongueHl.b.toFixed(3)}), smoothstep(0.25, 0.75, k) * 0.9);`,
+        )
+    }
+    return m
+  }
+
+  private mat(color: number, extra: THREE.MeshStandardMaterialParameters = {}) {
+    return new THREE.MeshStandardMaterial({ color, roughness: 0.75, metalness: 0, ...extra })
+  }
+
+  private slab(points: Parameters<typeof outline>[0], n: number, depth: number, cut: number, side: number, extra: Partial<Parameters<typeof halfSlab>[1]> = {}) {
+    const g = halfSlab(outline(points, n), { depth, round: 0.25, ...extra })
+    return new THREE.Mesh(g, [this.mat(cut, { roughness: 0.9 }), this.mat(side)])
+  }
+
+  private buildStatic() {
+    const s = this.scene
+    // fond des cavités (joues, arrière de la gorge)
+    const wall = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(AIRWAY.map(([x, y]) => new THREE.Vector2(x, y)))), this.mat(COLORS.deep, { roughness: 1 }))
+    wall.position.z = -2.7
+    s.add(wall)
+
+    s.add(this.slab(SKULL, 140, 4.5, COLORS.fleshCut, COLORS.flesh, { round: 0.6, deform: bend(0.12, 2.5, 6) }))
+    s.add(this.slab(NECK, 60, 3.2, COLORS.fleshCut, COLORS.flesh, { round: 0.5 }))
+    s.add(this.slab(EPIGLOTTIS, 30, 1.2, COLORS.palateCut, COLORS.mucosa, { round: 0.08 }))
+    this.foldFront = this.slab(FOLD_FRONT, 16, 0.9, COLORS.palateCut, COLORS.mucosa, { round: 0.05 })
+    this.foldBack = this.slab(FOLD_BACK, 16, 0.9, COLORS.palateCut, COLORS.mucosa, { round: 0.05 })
+    s.add(this.foldFront, this.foldBack)
+
+    // mâchoire du haut : le palais redescend sur les côtés jusqu'à la gencive des dents
+    const upperJaw = bend(ARCH_UPPER.k, 1.0, 3.9)
+    s.add(
+      this.slab(MAXILLA, 90, 2.9, COLORS.palateCut, COLORS.mucosa, {
+        round: 0.3,
+        deform: (v) => {
+          if (v.y < 2.25) v.y = THREE.MathUtils.lerp(v.y, Math.min(v.y, 1.0), ss(-v.z, 0.6, 2.0))
+          upperJaw(v)
+        },
+      }),
+    )
+    this.teeth(s, ARCH_UPPER, true)
+
+    // voile du palais (pivote)
+    this.velum.position.set(VELUM_PIVOT[0], VELUM_PIVOT[1], 0)
+    const velum = this.slab(VELUM, 50, 1.7, COLORS.palateCut, COLORS.velum, { round: 0.12 })
+    velum.position.set(-VELUM_PIVOT[0], -VELUM_PIVOT[1], 0)
+    this.velum.add(velum)
+    s.add(this.velum)
+
+    // lèvres
+    const lipBend = bend(0.2, 3.5, 5.0)
+    const upper = this.slab(UPPER_LIP, 60, 2.5, COLORS.lipsCut, COLORS.lips, { round: 0.3, deform: lipBend })
+    const lower = this.slab(LOWER_LIP, 60, 2.5, COLORS.lipsCut, COLORS.lips, { round: 0.3, deform: lipBend })
+    for (const m of [upper, lower]) this.lipMats.push(...(m.material as THREE.MeshStandardMaterial[]))
+    this.upperLip.add(upper)
+    this.lowerLip.add(lower)
+    s.add(this.upperLip)
+
+    // mâchoire du bas (pivote) : menton, dents et lèvre du bas
+    this.jaw.position.set(JAW_PIVOT[0], JAW_PIVOT[1], 0)
+    const inner = new THREE.Group()
+    inner.position.set(-JAW_PIVOT[0], -JAW_PIVOT[1], 0)
+    const lowerJaw = bend(ARCH_LOWER.k, 1.0, 3.9)
+    inner.add(
+      this.slab(CHIN, 90, 2.9, COLORS.fleshCut, COLORS.mucosa, {
+        round: 0.3,
+        deform: (v) => {
+          if (v.y > -1.95 && v.x < 3.9) v.y = THREE.MathUtils.lerp(v.y, Math.max(v.y, -0.95), ss(-v.z, 0.6, 2.0))
+          lowerJaw(v)
+        },
+      }),
+    )
+    this.teeth(inner, ARCH_LOWER, false)
+    inner.add(this.lowerLip)
+    this.jaw.add(inner)
+    s.add(this.jaw)
+  }
+
+  /** Dents d'une demi-arcade, de l'incisive centrale à la deuxième molaire. */
+  private teeth(parent: THREE.Object3D, arch: { a: number; k: number }, upper: boolean) {
+    const mat = this.mat(COLORS.teeth, { roughness: 0.3 })
+    // [type, largeur, hauteur du bord (y), hauteur de la couronne, épaisseur]
+    const list: [string, number, number, number, number][] = upper
+      ? [
+          ['i', 0.62, -0.12, 1, 1],
+          ['i', 0.5, -0.06, 0.92, 0.9],
+          ['c', 0.56, -0.08, 1.05, 1.05],
+          ['p', 0.52, 0.12, 0.75, 0.62],
+          ['p', 0.5, 0.15, 0.72, 0.62],
+          ['m', 0.72, 0.2, 0.68, 0.78],
+          ['m', 0.66, 0.24, 0.64, 0.74],
+        ]
+      : [
+          ['i', 0.42, 0.06, 0.82, 0.85],
+          ['i', 0.46, 0.04, 0.84, 0.85],
+          ['c', 0.52, 0.02, 0.95, 1],
+          ['p', 0.52, 0.08, 0.72, 0.6],
+          ['p', 0.52, 0.11, 0.7, 0.62],
+          ['m', 0.78, 0.16, 0.66, 0.78],
+          ['m', 0.72, 0.19, 0.64, 0.74],
+        ]
+    // arcade échantillonnée : longueur cumulée
+    const samples: { x: number; z: number; s: number }[] = []
+    let len = 0
+    for (let i = 0; i <= 300; i++) {
+      const z = (-3.2 * i) / 300
+      const x = arch.a - arch.k * z * z
+      if (i) len += Math.hypot(x - samples[i - 1]!.x, z - samples[i - 1]!.z)
+      samples.push({ x, z, s: len })
+    }
+    const at = (s: number) => {
+      const j = Math.max(1, samples.findIndex((p) => p.s >= s))
+      const a = samples[j - 1]!
+      const b = samples[j]!
+      const f = (s - a.s) / (b.s - a.s || 1)
+      return { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f, tx: b.x - a.x, tz: b.z - a.z }
+    }
+    let s = 0.03
+    for (const [kind, w, edge, h, thick] of list) {
+      const p = at(s + w / 2)
+      s += w + 0.02
+      const l = Math.hypot(p.tx, p.tz) || 1
+      const n = { x: -p.tz / l, z: p.tx / l }
+      let g: THREE.BufferGeometry
+      if (kind === 'i' || kind === 'c') {
+        const shape = new THREE.Shape(INCISOR.map(([x, y]) => new THREE.Vector2(x * thick * (kind === 'c' ? 1.15 : 1), y * h)))
+        g = new THREE.ExtrudeGeometry(shape, { depth: w * 0.86, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.03, bevelSegments: 2 })
+        g.translate(0, 0, -w * 0.43)
+        if (!upper) flipY(g)
+        g.translate(0, edge, 0)
+      } else {
+        g = new RoundedBoxGeometry(thick, h, w * 0.92, 3, 0.12)
+        g.translate(0, upper ? edge + h / 2 : edge - h / 2, 0)
+      }
+      const mesh = new THREE.Mesh(g, mat)
+      mesh.position.set(p.x, 0, p.z)
+      mesh.rotation.y = Math.atan2(-n.z, n.x)
+      parent.add(mesh)
+    }
+  }
+
+  private buildLabels() {
+    for (const { key, at } of LABELS) {
+      const text = this.options.labels[key]
+      if (!text) continue
+      const el = document.createElement('span')
+      el.textContent = text
+      el.className = 'mouth-label'
+      const o = new CSS2DObject(el)
+      o.position.set(at[0], at[1], at[2] + 0.05)
+      this.labels.add(o)
+    }
+  }
+
+  // ------------------------------------------------------------ animation
+
+  private fit() {
+    const w = this.container.clientWidth || 1
+    const h = this.container.clientHeight || 1
+    this.renderer.setSize(w, h)
+    this.labelRenderer.setSize(w, h)
+    this.camera.aspect = w / h
+    // assez loin pour que toute la coupe tienne, même sur un écran étroit
+    this.camera.fov = w / h < 0.8 ? 42 : 30
+    this.camera.updateProjectionMatrix()
+  }
+
+  private frame() {
+    const dt = Math.min(0.05, this.clock.getDelta())
+    const time = this.clock.elapsedTime
+    if (this.t < 1) {
+      this.t = Math.min(1, this.t + dt / 0.7)
+      const e = this.t < 0.5 ? 4 * this.t ** 3 : 1 - (-2 * this.t + 2) ** 3 / 2
+      this.cur = this.from.map((a, i) => a + (this.to[i]! - a) * e)
+      this.dirty = true
+    }
+    if (this.dirty) {
+      this.dirty = false
+      this.apply()
+    }
+    if (this.t >= 1 && this.shownPose !== this.pose) {
+      this.shownPose = this.pose
+      this.showSpots(this.pose)
+      this.flow = this.flowPath(this.pose)
+      for (const a of this.air) a.hold = false
+    }
+    this.animateSpots(time)
+    this.animateAir(dt, time)
+    this.controls.update()
+    this.renderer.render(this.scene, this.camera)
+    this.labelRenderer.render(this.scene, this.camera)
+  }
+
+  /** applique la position courante (interpolée) aux pièces mobiles */
+  private apply() {
+    const c = this.cur
+    this.jaw.rotation.z = -c[S.jaw]! * deg
+    this.velum.rotation.z = c[S.velum]!
+    const [ux, uy, usy, usz] = c.slice(S.upper, S.upper + 4) as [number, number, number, number]
+    const [lx, ly, lsy, lsz] = c.slice(S.lower, S.lower + 4) as [number, number, number, number]
+    this.upperLip.position.set(ux, uy, 0)
+    this.upperLip.scale.set(1, usy, usz)
+    this.lowerLip.position.set(lx, ly, 0)
+    this.lowerLip.scale.set(1, lsy, lsz)
+    this.foldFront.position.x = -c[S.fold]!
+    this.foldBack.position.x = c[S.fold]!
+    const tongue: Tongue = Array.from({ length: TONGUE_N }, (_, i) => [c[i * 2]!, c[i * 2 + 1]!] as const)
+    this.buildTongue(tongue, c[S.jaw]!, c[S.groove]!, c[S.wide]!)
+  }
+
+  private buildTongue(points: Tongue, jaw: number, groove: number, wide: number) {
+    const pts = points.map((p) => jawMove(p, jaw * jawShare(p[0])))
+    const below = TONGUE_BELOW.map((p) => jawMove(p, jaw * jawShare(p[0])))
+    const tip = pts[0]!
+    const UP = 64
+    const upper = smoothChain(pts, UP)
+    const lower = smoothChain([pts[TONGUE_N - 1]!, ...below, [tip[0] - 0.14, tip[1] - 0.4], tip], 30)
+    const contour = [...upper, ...lower.slice(1, -1)]
+    const body = (x: number) => ss(x, 0.3, 1.0) * (1 - ss(x, 2.4, 3.2))
+    const width = (x: number) => tongueWidth(x) + wide * body(x)
+    const g = halfSlab(contour, {
+      depth: (x) => width(x),
+      round: 0.35,
+      steps: 5,
+      deform: (v, i) => {
+        if (i >= UP) return
+        const ends = ss(i, 0, 8) * (1 - ss(i, UP - 14, UP - 2))
+        const w = width(v.x)
+        const f = Math.min(1, -v.z / w)
+        // dôme (les bords descendent) et creux au milieu (sīn, shīn)
+        v.y += ends * (groove * ss(f, 0, 0.4) - 0.32 * ss(v.x, 0, 1.2) * f * f)
+      },
+    })
+    this.tongue.geometry.dispose()
+    this.tongue.geometry = g
+  }
+
+  private clearSpots() {
+    for (const o of [...this.spots.children]) {
+      this.spots.remove(o)
+      if (o instanceof THREE.Mesh) {
+        o.geometry.dispose()
+        ;(o.material as THREE.Material).dispose()
+      }
+    }
+    for (const m of this.lipMats) m.emissive.setHex(0)
+    for (const v of this.hl.value) v.set(0, 0, 0, 0)
+  }
+
+  private showSpots(p: Pose) {
+    this.clearSpots()
+    const add = ([x, y, z, r]: Spot, core: boolean) => {
+      const halo = new THREE.Mesh(
+        new THREE.SphereGeometry(r, 24, 16),
+        new THREE.MeshBasicMaterial({ color: COLORS.spot, transparent: true, opacity: 0.4, depthTest: false, depthWrite: false }),
+      )
+      halo.position.set(x, y, z + 0.02)
+      halo.renderOrder = 11
+      halo.userData.halo = true
+      this.spots.add(halo)
+      if (!core) return
+      const dot = new THREE.Mesh(new THREE.SphereGeometry(Math.min(0.11, r * 0.4), 16, 12), new THREE.MeshBasicMaterial({ color: 0xff7a00, depthTest: false }))
+      dot.position.copy(halo.position)
+      dot.renderOrder = 12
+      this.spots.add(dot)
+    }
+    for (const s of p.spots) add(s, true)
+    ;(p.tongueHl ?? []).slice(0, 3).forEach(([x, y, z, r], i) => this.hl.value[i]!.set(x, y, z, r))
+    // bord de la langue (ḍād, lām) : la coupe devient transparente pour voir le côté
+    const cut = (this.tongue.material as THREE.MeshStandardMaterial[])[0]!
+    cut.transparent = !!p.lateral
+    cut.opacity = p.lateral ? 0.45 : 1
+    cut.depthWrite = !p.lateral
+    cut.needsUpdate = true
+    if (p.cavity) {
+      for (const s of [
+        [1.7, 1.15, 0, 0.95],
+        [0.1, 1.1, 0, 0.7],
+        [-1.1, -0.6, 0, 0.6],
+        [-1.1, -2.6, 0, 0.5],
+      ] as Spot[])
+        add(s, false)
+    }
+  }
+
+  private animateSpots(time: number) {
+    const pulse = this.options.reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(time * 4)
+    for (const o of this.spots.children) {
+      if (!o.userData.halo) continue
+      const m = (o as THREE.Mesh).material as THREE.MeshBasicMaterial
+      m.opacity = 0.22 + 0.3 * pulse
+      o.scale.setScalar(0.85 + 0.25 * pulse)
+    }
+    if (this.shownPose?.lipHl) for (const m of this.lipMats) m.emissive.setRGB(0.45 * pulse, 0.3 * pulse, 0)
+  }
+
+  /** trajet de l'air pour une position : de la glotte vers la bouche (ou le nez) */
+  private flowPath(p: Pose) {
+    const c = this.cur
+    const jaw = c[S.jaw]!
+    const tongue = Array.from({ length: TONGUE_N }, (_, i) => jawMove([c[i * 2]!, c[i * 2 + 1]!], jaw * jawShare(c[i * 2]!)))
+    const glottis: [number, number][] = [
+      [-1.05, -6.4],
+      [-1.05, -5.38],
+      [-1.05, -4.3],
+    ]
+    // dans la gorge : entre la paroi et la racine de la langue
+    const rootX = (y: number) => {
+      for (let i = 6; i < TONGUE_N - 1; i++) {
+        const a = tongue[i]!
+        const b = tongue[i + 1]!
+        if ((y <= a[1] && y >= b[1]) || (y >= a[1] && y <= b[1])) return a[0] + ((y - a[1]) / (b[1] - a[1] || 1)) * (b[0] - a[0])
+      }
+      return -0.6
+    }
+    const throat: [number, number][] = [-3, -2, -1].map((y) => [(-1.62 + rootX(y)) / 2, y])
+    let pts: [number, number][]
+    if (p.flow === 'nasal') {
+      pts = [
+        ...glottis,
+        ...throat,
+        [-1.22, 0.4],
+        [-1.2, 1.9],
+        [-0.9, 2.75],
+        [0.2, 3.2],
+        [1.8, 3.3],
+        [3.6, 3.25],
+        [4.8, 2.9],
+        [5.45, 2.4],
+        [6.6, 2.0],
+      ]
+    } else {
+      // dans la bouche : à mi-chemin entre le dessus de la langue et le palais
+      const topY = (x: number) => {
+        let best = -Infinity
+        for (let i = 0; i < 7; i++) {
+          const a = tongue[i]!
+          const b = tongue[i + 1]!
+          const lo = Math.min(a[0], b[0])
+          const hi = Math.max(a[0], b[0])
+          if (x >= lo && x <= hi) best = Math.max(best, a[1] + ((x - a[0]) / (b[0] - a[0] || 1)) * (b[1] - a[1]))
+        }
+        return best === -Infinity ? 0 : best
+      }
+      const palY = (x: number) => {
+        if (x <= PALATE[PALATE.length - 1]![0]) return 2.0
+        for (let i = 0; i < PALATE.length - 1; i++) {
+          const a = PALATE[i]!
+          const b = PALATE[i + 1]!
+          if (x <= a[0] && x >= b[0]) return a[1] + ((x - a[0]) / (b[0] - a[0])) * (b[1] - a[1])
+        }
+        return 0.9
+      }
+      const mouth: [number, number][] = [-0.4, 0.4, 1.2, 2.0, 2.8, 3.4].map((x) => [x, (topY(x) + palY(x)) / 2])
+      const upperLipY = 0.1 + c[S.upper + 1]!
+      const lowerLipY = jawMove([5.0, -0.2 + c[S.lower + 1]!], jaw)[1]
+      const lipsY = (upperLipY + lowerLipY) / 2
+      const teethY = (-0.12 + jawMove([3.95, 0.06], jaw)[1]) / 2
+      pts = [...glottis, ...throat, [-1.0, 0.2], ...mouth, [3.95, Math.max(teethY, -0.05)], [4.7, lipsY], [5.4, lipsY], [6.6, lipsY - 0.05]]
+    }
+    const curve = new THREE.CatmullRomCurve3(
+      pts.map(([x, y]) => new THREE.Vector3(x, y, 0.12)),
+      false,
+      'centripetal',
+    )
+    // arrêt de l'air au point de sortie (lettres « fortes ») : le point du trajet le plus proche
+    let stopAt: number | null = null
+    const spot = p.spots[0]
+    if (p.stop && spot) {
+      let best = Infinity
+      for (let i = 0; i <= 200; i++) {
+        const q = curve.getPointAt(i / 200)
+        const d = (q.x - spot[0]) ** 2 + (q.y - spot[1]) ** 2
+        if (d < best) {
+          best = d
+          stopAt = i / 200
+        }
+      }
+    }
+    let lateral: [number, number] | null = null
+    if (p.lateral && spot) lateral = [Math.max(0, (stopAt ?? 0.55) - 0.12), 0.85]
+    return { curve, stopAt, lateral }
+  }
+
+  private animateAir(dt: number, time: number) {
+    const m = new THREE.Matrix4()
+    const flow = this.flow
+    if (!flow || this.t < 1) {
+      this.particles.count = 0
+      return
+    }
+    this.particles.count = this.air.length
+    const speed = this.options.reducedMotion ? 0.12 : 0.28
+    // lettres « fortes » : l'air s'accumule au point de sortie, puis part d'un coup
+    const holding = flow.stopAt !== null && time % 2.4 < 1.5
+    const q = new THREE.Vector3()
+    this.air.forEach((a, i) => {
+      const next = a.u + speed * dt
+      if (holding && a.u <= flow.stopAt! && next > flow.stopAt! - 0.004) a.u = flow.stopAt! - 0.004 * ((i * 7) % 5)
+      else a.u = next >= 1 ? next - 1 : next
+      flow.curve.getPointAt(a.u, q)
+      if (flow.lateral && a.u > flow.lateral[0] && a.u < flow.lateral[1]) q.z = -1.25 * Math.sin(((a.u - flow.lateral[0]) / (flow.lateral[1] - flow.lateral[0])) * Math.PI)
+      const fade = Math.min(1, a.u * 12, (1 - a.u) * 8)
+      m.makeScale(fade, fade, fade).setPosition(q)
+      this.particles.setMatrixAt(i, m)
+    })
+    this.particles.instanceMatrix.needsUpdate = true
+
+  }
+}
