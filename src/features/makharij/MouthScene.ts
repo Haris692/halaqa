@@ -26,6 +26,7 @@ import {
   tongueWidth,
   type Tongue,
 } from './anatomy'
+import { camAt, filmOf, stepAt, type Cam, type Film } from './film'
 import { bend, halfSlab, INCISOR, outline, smoothChain, type Pt } from './geometry'
 import { poseOf, REST, type LipShape, type Pose, type Spot } from './poses'
 
@@ -111,6 +112,21 @@ const COLORS = {
 export interface MouthOptions {
   labels: Record<string, string>
   reducedMotion?: boolean
+  /** densité de pixels imposée (enregistrement vidéo) */
+  pixelRatio?: number
+}
+
+export interface FilmCallbacks {
+  onStep?: (index: number, film: Film) => void
+  onTime?: (time: number, film: Film) => void
+  onEnd?: () => void
+}
+
+interface Playing extends FilmCallbacks {
+  film: Film
+  time: number
+  next: number
+  step: number
 }
 
 export class MouthScene {
@@ -141,17 +157,20 @@ export class MouthScene {
   private to: State = toState(REST)
   private cur: State = toState(REST)
   private t = 1
+  private dur = 0.7
   private pose: Pose = REST
   private shownPose: Pose | null = null
   private dirty = true
-
+  private playing: Playing | null = null
+  /** appelé juste après chaque image dessinée (pour l'enregistrement vidéo) */
+  onRendered: (() => void) | null = null
 
   constructor(
     private container: HTMLElement,
     private options: MouthOptions,
   ) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
-    this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio))
+    this.renderer.setPixelRatio(options.pixelRatio ?? Math.min(2, window.devicePixelRatio))
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
     container.appendChild(this.renderer.domElement)
     this.renderer.domElement.style.display = 'block'
@@ -208,15 +227,60 @@ export class MouthScene {
   // ------------------------------------------------------------ API
 
   setLetter(id: string | null, replay = false) {
-    const pose = poseOf(id)
-    this.from = replay ? toState(REST) : [...this.cur]
-    this.to = toState(pose)
-    this.pose = pose
-    this.t = this.options.reducedMotion ? 1 : 0
-    if (this.t === 1) this.cur = [...this.to]
-    this.shownPose = null
+    this.stopFilm(false)
+    if (replay) this.cur = toState(REST)
+    this.go(poseOf(id), 0.7)
     this.clearSpots()
-    this.dirty = true
+  }
+
+  /** Joue le petit film d'une lettre (à partir de `from` secondes, pour qui arrive en cours). */
+  play(id: string, callbacks: FilmCallbacks = {}, from = 0): Film | null {
+    const film = filmOf(id)
+    if (!film) return null
+    this.stopFilm(false)
+    this.controls.enabled = false
+    this.playing = { ...callbacks, film, time: 0, next: 0, step: -1 }
+    const start = Math.max(0, Math.min(from, film.duration - 0.5))
+    this.runEvents(start, true)
+    this.playing.time = start
+    return film
+  }
+
+  get isPlaying() {
+    return !!this.playing
+  }
+
+  /** Arrête le film ; la bouche garde (ou reprend) la position de la lettre. */
+  stopFilm(notify = true) {
+    const p = this.playing
+    if (!p) return
+    this.playing = null
+    this.controls.enabled = true
+    this.controls.update()
+    const pose = poseOf(p.film.letter.id)
+    if (this.pose !== pose) this.go(pose, 0.5)
+    if (notify) p.onEnd?.()
+  }
+
+  /** la toile 3D (pour l'enregistrement) */
+  get canvas() {
+    return this.renderer.domElement
+  }
+
+  /** nom des parties, placés à l'écran (pour les dessiner dans la vidéo) */
+  projectedLabels(): { text: string; x: number; y: number }[] {
+    if (!this.labels.visible) return []
+    const w = this.container.clientWidth
+    const h = this.container.clientHeight
+    const v = new THREE.Vector3()
+    const out: { text: string; x: number; y: number }[] = []
+    for (const o of this.labels.children) {
+      if (!(o instanceof CSS2DObject)) continue
+      o.getWorldPosition(v).project(this.camera)
+      if (v.z > 1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05) continue
+      out.push({ text: o.element.textContent ?? '', x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h })
+    }
+    return out
   }
 
   setLabels(show: boolean) {
@@ -224,19 +288,73 @@ export class MouthScene {
   }
 
   setView(view: 'side' | 'angle') {
-    const target = this.controls.target
-    const dist = 22
+    if (this.playing) return
+    const t = this.controls.target
     const [az, pol] = view === 'side' ? [0, Math.PI / 2] : [0.32, 1.4]
-    this.camera.position.set(
-      target.x + dist * Math.sin(pol) * Math.sin(az),
-      target.y + dist * Math.cos(pol),
-      target.z + dist * Math.sin(pol) * Math.cos(az),
-    )
-    this.camera.lookAt(target)
+    this.placeCamera({ az, pol, dist: 22, target: [t.x, t.y, t.z] })
     this.controls.update()
   }
 
+  private placeCamera({ az, pol, dist, target }: Cam) {
+    this.controls.target.set(...target)
+    this.camera.position.set(
+      target[0] + dist * Math.sin(pol) * Math.sin(az),
+      target[1] + dist * Math.cos(pol),
+      target[2] + dist * Math.sin(pol) * Math.cos(az),
+    )
+    this.camera.lookAt(this.controls.target)
+  }
+
+  /** passe en douceur à une position */
+  private go(pose: Pose, dur: number) {
+    this.from = [...this.cur]
+    this.to = toState(pose)
+    this.pose = pose
+    this.dur = dur
+    this.t = this.options.reducedMotion || dur <= 0 ? 1 : 0
+    if (this.t === 1) this.cur = [...this.to]
+    this.shownPose = null
+    this.dirty = true
+  }
+
+  /** déclenche les moments du film jusqu'au temps `until` (d'un coup si `instant`) */
+  private runEvents(until: number, instant = false) {
+    const p = this.playing!
+    const letterPose = poseOf(p.film.letter.id)
+    while (p.next < p.film.events.length && p.film.events[p.next]!.at <= until) {
+      const e = p.film.events[p.next++]!
+      if (e.do === 'rest') {
+        this.go(REST, 0)
+        this.clearSpots()
+        this.shownPose = REST
+        this.flow = null
+      } else if (e.do === 'hint') {
+        // le point de sortie s'allume avant que la langue bouge
+        this.showSpots(letterPose)
+      } else {
+        this.go(e.do === 'pose' ? letterPose : REST, instant ? 0 : e.dur)
+        if (e.do === 'unpose') this.flow = null
+      }
+    }
+  }
+
+  private advanceFilm(dt: number) {
+    const p = this.playing!
+    p.time += dt
+    this.runEvents(p.time)
+    this.placeCamera(camAt(p.film, p.time, this.options.reducedMotion))
+    const step = stepAt(p.film, p.time)
+    if (step !== p.step) {
+      p.step = step
+      p.onStep?.(step, p.film)
+    }
+    p.onTime?.(Math.min(p.time, p.film.duration), p.film)
+    if (p.time >= p.film.duration) this.stopFilm()
+  }
+
   dispose() {
+    this.playing = null
+    this.onRendered = null
     this.renderer.setAnimationLoop(null)
     this.resize.disconnect()
     this.controls.dispose()
@@ -440,10 +558,12 @@ export class MouthScene {
   }
 
   private frame() {
-    const dt = Math.min(0.05, this.clock.getDelta())
+    // pendant un film, on suit l'horloge réelle (la vidéo garde sa durée même si l'appareil rame)
+    const dt = Math.min(this.playing ? 0.25 : 0.05, this.clock.getDelta())
     const time = this.clock.elapsedTime
+    if (this.playing) this.advanceFilm(dt)
     if (this.t < 1) {
-      this.t = Math.min(1, this.t + dt / 0.7)
+      this.t = Math.min(1, this.t + dt / this.dur)
       const e = this.t < 0.5 ? 4 * this.t ** 3 : 1 - (-2 * this.t + 2) ** 3 / 2
       this.cur = this.from.map((a, i) => a + (this.to[i]! - a) * e)
       this.dirty = true
@@ -460,9 +580,10 @@ export class MouthScene {
     }
     this.animateSpots(time)
     this.animateAir(dt, time)
-    this.controls.update()
+    if (!this.playing) this.controls.update()
     this.renderer.render(this.scene, this.camera)
     this.labelRenderer.render(this.scene, this.camera)
+    this.onRendered?.()
   }
 
   /** applique la position courante (interpolée) aux pièces mobiles */

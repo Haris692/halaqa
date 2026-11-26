@@ -128,6 +128,8 @@ export function SharedStage({ state, shared, teacher, className }: { state: Live
   // le prof voit sa page tout de suite ; la base la diffuse aux élèves
   const [local, setLocal] = useState<Shared>(shared)
   useEffect(() => setLocal(shared), [shared])
+  const latest = useRef(local)
+  latest.current = local
   const update = (next: Shared) => {
     setLocal(next)
     void setShared(state.session.id, next).catch(() => setLocal(shared))
@@ -165,7 +167,28 @@ export function SharedStage({ state, shared, teacher, className }: { state: Live
       ) : (
         <div className="flex min-h-0 flex-1 flex-col gap-2 lg:flex-row">
           <Suspense fallback={<div className="mouth-3d min-h-48 flex-1 rounded-2xl" />}>
-            <Mouth3D letter={current.id} compact className="min-h-56 flex-1" />
+            <Mouth3D
+              letter={current.id}
+              compact
+              className="min-h-56 flex-1"
+              control={
+                teacher
+                  ? {
+                      key: current.play ?? null,
+                      play: () => update({ kind: 'letter', id: current.id, play: Date.now() }),
+                      stop: () => update({ kind: 'letter', id: current.id }),
+                      // on laisse aux élèves (un peu en retard) le temps de finir
+                      onEnded: () => {
+                        const playing = latest.current
+                        setTimeout(() => {
+                          const now = latest.current
+                          if (now.kind === 'letter' && playing.kind === 'letter' && now.play === playing.play && now.play !== undefined) update({ kind: 'letter', id: now.id })
+                        }, 1500)
+                      },
+                    }
+                  : { key: current.play ?? null }
+              }
+            />
           </Suspense>
           <div className="flex max-h-[45%] shrink-0 flex-col gap-2 overflow-y-auto rounded-2xl bg-card p-3 text-foreground lg:max-h-none lg:w-80">
             <LetterInfo id={current.id} compact />

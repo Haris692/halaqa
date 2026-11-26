@@ -77,6 +77,15 @@ test('le prof montre un PDF puis une lettre sur la bouche 3D', async ({ browser 
   await expect(stage.getByTestId('letter-info')).toContainText('qāf', { timeout: 10_000 })
   await amina.screenshot({ path: 'test-results/captures/eleve-bouche.png' })
 
+  // ---- le prof lance l'animation : l'élève la voit aussi, sans pouvoir la commander
+  await prof.getByTestId('shared-stage').getByRole('button', { name: 'Animation' }).click()
+  await expect(stage.getByTestId('film-caption')).toContainText('qāf', { timeout: 10_000 })
+  await expect(stage.getByRole('button', { name: 'Animation' })).toHaveCount(0)
+  await expect(stage.getByTestId('film-caption')).toContainText('Le fond de la langue', { timeout: 15_000 })
+  await amina.screenshot({ path: 'test-results/captures/eleve-animation.png' })
+  await prof.getByTestId('shared-stage').getByRole('button', { name: 'Arrêter', exact: true }).click()
+  await expect(stage.getByTestId('film-caption')).toHaveCount(0, { timeout: 10_000 })
+
   // ---- fin du partage
   await prof.getByTestId('shared-stage').getByRole('button', { name: 'Arrêter de montrer' }).click()
   await expect(stage).toHaveCount(0, { timeout: 10_000 })
@@ -89,4 +98,36 @@ test('la page des lettres montre la bouche et la fiche de chaque lettre', async 
   await expect(page).toHaveURL(/l=sad/)
   await expect(page.getByTestId('letter-info')).toContainText('incisives du bas')
   await expect(page.getByTestId('mouth-3d').locator('canvas')).toBeVisible()
+})
+
+test('l’animation d’une lettre se joue et s’enregistre en vidéo', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.goto('/lettres?l=qaf')
+  await page.getByRole('button', { name: 'Animation' }).click()
+  const caption = page.getByTestId('film-caption')
+  await expect(caption).toContainText('qāf')
+  await page.waitForTimeout(1500)
+  await page.screenshot({ path: 'test-results/captures/film-1-titre.png' })
+  await expect(caption).toContainText('voile du palais', { timeout: 6_000 })
+  await page.waitForTimeout(1500)
+  await page.screenshot({ path: 'test-results/captures/film-2-point.png' })
+  await expect(caption).toContainText('Le fond de la langue se colle', { timeout: 6_000 })
+  await page.waitForTimeout(3000)
+  await page.screenshot({ path: 'test-results/captures/film-3-langue.png' })
+  await expect(caption).toContainText('qalqala', { timeout: 8_000 })
+  await page.waitForTimeout(1500)
+  await page.screenshot({ path: 'test-results/captures/film-4-air.png' })
+  await expect(caption).toContainText('À ton tour', { timeout: 6_000 })
+  await expect(caption).toHaveCount(0, { timeout: 8_000 })
+
+  // le même film en fichier vidéo
+  const download = page.waitForEvent('download', { timeout: 45_000 })
+  await page.getByRole('button', { name: 'Vidéo' }).click()
+  await expect(page.getByRole('button', { name: 'Annuler l’enregistrement de la vidéo' })).toBeVisible()
+  const file = await download
+  expect(file.suggestedFilename()).toMatch(/^prononciation-qaf\.(mp4|webm)$/)
+  const path = `test-results/captures/${file.suggestedFilename()}`
+  await file.saveAs(path)
+  const { statSync } = await import('node:fs')
+  expect(statSync(path).size).toBeGreaterThan(50_000)
 })

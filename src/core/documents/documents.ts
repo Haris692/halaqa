@@ -3,7 +3,7 @@
  */
 
 /** Ce que le prof montre à tous pendant la séance. */
-export type Shared = { kind: 'doc'; id: string; page: number } | { kind: 'letter'; id: string }
+export type Shared = { kind: 'doc'; id: string; page: number } | { kind: 'letter'; id: string; /** film en cours : moment où le prof l'a lancé */ play?: number }
 
 export const DOC_TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp'] as const
 export const MAX_DOC_BYTES = 25 * 1024 * 1024
@@ -14,7 +14,7 @@ export function parseShared(v: unknown): Shared | null {
   if (!v || typeof v !== 'object') return null
   const o = v as Record<string, unknown>
   if (o.kind === 'doc' && typeof o.id === 'string') return { kind: 'doc', id: o.id, page: typeof o.page === 'number' && o.page >= 1 ? Math.floor(o.page) : 1 }
-  if (o.kind === 'letter' && typeof o.id === 'string') return { kind: 'letter', id: o.id }
+  if (o.kind === 'letter' && typeof o.id === 'string') return { kind: 'letter', id: o.id, ...(typeof o.play === 'number' ? { play: o.play } : {}) }
   return null
 }
 

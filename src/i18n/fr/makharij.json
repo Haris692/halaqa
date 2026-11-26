@@ -16,6 +16,16 @@
   "angle": "En 3D",
   "labels": "Noms",
   "labelsShow": "Afficher le nom des parties",
+  "film": {
+    "play": "Animation",
+    "hint": "Petit film de la lettre : la langue se place, l’air passe, avec les explications",
+    "stop": "Arrêter",
+    "record": "Vidéo",
+    "recordHint": "Enregistrer l’animation en fichier vidéo (environ 17 secondes, laissez la page ouverte)",
+    "recording": "Vidéo… {{n}} %",
+    "recordCancel": "Annuler l’enregistrement de la vidéo",
+    "recordError": "La vidéo n’a pas pu être enregistrée sur cet appareil."
+  },
   "letters": "Les lettres",
   "pick": "Choisissez une lettre",
   "legendSpot": "point de sortie",

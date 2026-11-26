@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { docProblem, formatSize, parseShared, titleFromFile } from '@/core/documents/documents'
+import { camAt, filmOf, stepAt } from '@/features/makharij/film'
 import { POSE_IDS, poseOf, REST } from '@/features/makharij/poses'
 import { LETTERS, lettersByRegion, MAKHARIJ, makhrajOf, regionOf } from './letters'
 
@@ -54,12 +55,50 @@ describe('points de sortie des lettres', () => {
   })
 })
 
+describe('animation des lettres', () => {
+  it('a un film pour chaque lettre, avec ses étapes dans l’ordre', () => {
+    for (const l of LETTERS) {
+      const f = filmOf(l.id)!
+      expect(f.letter.id).toBe(l.id)
+      expect(f.steps.map((s) => s.kind)).toEqual(['title', 'where', 'how', 'air', 'again'])
+      expect(f.steps[2]!.text).toBe(l.how)
+      for (const list of [f.steps, f.events, f.cams]) {
+        const times = list.map((x) => x.at)
+        expect([...times].sort((a, b) => a - b)).toEqual(times)
+        expect(Math.max(...times)).toBeLessThanOrEqual(f.duration)
+      }
+    }
+    expect(filmOf('inconnue')).toBeNull()
+  })
+
+  it('explique le trajet de l’air selon la lettre', () => {
+    expect(filmOf('mim')!.steps[3]!.text).toContain('nez')
+    expect(filmOf('qaf')!.steps[3]!.text).toContain('qalqala')
+    expect(filmOf('qaf')!.steps[3]!.sub).toContain('emphatique')
+    expect(filmOf('lam')!.steps[3]!.text).toContain('côté')
+    expect(filmOf('alif')!.steps[3]!.text).toContain('allonge')
+  })
+
+  it('glisse la caméra en douceur et trouve l’étape du moment', () => {
+    const f = filmOf('ba')!
+    expect(camAt(f, 0)).toEqual(f.cams[0]!.cam)
+    // à mi-chemin du plan large au gros plan : la caméra est entre les deux
+    const mid = camAt(f, (f.cams[1]!.at + f.cams[2]!.at) / 2)
+    expect(mid.dist).toBeLessThan(f.cams[1]!.cam.dist)
+    expect(mid.dist).toBeGreaterThan(f.cams[2]!.cam.dist)
+    expect(camAt(f, 3.5, true)).toEqual(f.cams[1]!.cam)
+    expect(stepAt(f, 0)).toBe(0)
+    expect(stepAt(f, f.duration)).toBe(f.steps.length - 1)
+  })
+})
+
 describe('documents de classe', () => {
   it('lit le partage stocké en base avec prudence', () => {
     expect(parseShared(null)).toBeNull()
     expect(parseShared({ kind: 'doc', id: 'x', page: 3.7 })).toEqual({ kind: 'doc', id: 'x', page: 3 })
     expect(parseShared({ kind: 'doc', id: 'x' })).toEqual({ kind: 'doc', id: 'x', page: 1 })
     expect(parseShared({ kind: 'letter', id: 'qaf' })).toEqual({ kind: 'letter', id: 'qaf' })
+    expect(parseShared({ kind: 'letter', id: 'qaf', play: 123 })).toEqual({ kind: 'letter', id: 'qaf', play: 123 })
     expect(parseShared({ kind: 'video', id: 'x' })).toBeNull()
   })
 
