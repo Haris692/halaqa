@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { docProblem, formatSize, parseShared, titleFromFile } from '@/core/documents/documents'
 import { BEATS } from './beats'
+import { plainWord, splitWord, TONGUE_PART, WORDS } from './examples'
 import { camAt, filmOf, keyAt, smoother, stepAt } from '@/features/makharij/film'
 import { POSE_IDS, poseOf, REST } from '@/features/makharij/poses'
 import { LETTERS, lettersByRegion, MAKHARIJ, makhrajOf, regionOf } from './letters'
@@ -111,6 +112,28 @@ describe('animation des lettres', () => {
     }
     expect(stepAt(f, 0)).toBe(0)
     expect(stepAt(f, f.duration)).toBe(f.steps.length - 1)
+  })
+})
+
+describe('mots d’exemple et langue vue de dessus', () => {
+  it('donne deux mots pour chaque lettre, la lettre travaillée marquée', () => {
+    for (const l of LETTERS) {
+      const words = WORDS[l.id]
+      expect(words, l.id).toHaveLength(2)
+      for (const w of words!) {
+        const { letter } = splitWord(w)
+        expect(letter, w).not.toBe('')
+        expect(plainWord(w)).not.toMatch(/[[\]]/)
+      }
+    }
+    expect(splitWord('الْحَ[قُّ]')).toEqual({ before: 'الْحَ', letter: 'قُّ', after: '' })
+  })
+
+  it('n’indique une partie de la langue que pour les lettres de la langue', () => {
+    expect(TONGUE_PART.dad).toBe('side')
+    expect(TONGUE_PART.qaf).toBe('back')
+    expect(TONGUE_PART.ba).toBeUndefined()
+    for (const id of Object.keys(TONGUE_PART)) expect(LETTERS.some((l) => l.id === id)).toBe(true)
   })
 })
 

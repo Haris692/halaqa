@@ -93,20 +93,41 @@ const ss = THREE.MathUtils.smoothstep
 /** la langue suit la mâchoire, surtout à l'avant */
 const jawShare = (x: number) => 0.85 * ss(x, -0.5, 3.0)
 
+// couleurs sobres pour l'anatomie ; seules les parties qui travaillent sont vives
+// (point de sortie : lueur bleu clair ; partie de la langue : vert ; air : bleu)
 const COLORS = {
-  flesh: 0xe8b79c,
-  fleshCut: 0xf1cbb5,
-  mucosa: 0xd98c8a,
-  palateCut: 0xf2c6b6,
-  tongue: new THREE.Color(0xcf5a66),
-  tongueHl: new THREE.Color(0xf4b63f),
-  lips: 0xc76a70,
-  lipsCut: 0xd98688,
-  teeth: 0xf7f2e6,
-  velum: 0xd67d80,
-  deep: 0x5e2630,
-  air: 0x4fb0ff,
-  spot: 0xffc93c,
+  flesh: 0xdccfc6,
+  fleshCut: 0xf0e8e2,
+  mucosa: 0xd2b4b0,
+  palateCut: 0xeddcd6,
+  tongue: new THREE.Color(0xd9868d),
+  tongueHl: new THREE.Color(0x22c55e),
+  lips: 0xcf9497,
+  lipsCut: 0xe2b3b4,
+  teeth: 0xfbf8f2,
+  velum: 0xd8a3a5,
+  deep: 0x4d3a40,
+  air: 0x38bdf8,
+  spot: 0x22d3ee,
+}
+
+/** halo doux (dégradé radial), pour la lueur du point de sortie */
+let glowTexture: THREE.Texture | null = null
+function glow() {
+  if (glowTexture) return glowTexture
+  const c = document.createElement('canvas')
+  c.width = c.height = 128
+  const g = c.getContext('2d')!
+  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64)
+  grad.addColorStop(0, 'rgba(255,255,255,1)')
+  grad.addColorStop(0.25, 'rgba(255,255,255,0.75)')
+  grad.addColorStop(0.6, 'rgba(255,255,255,0.18)')
+  grad.addColorStop(1, 'rgba(255,255,255,0)')
+  g.fillStyle = grad
+  g.fillRect(0, 0, 128, 128)
+  glowTexture = new THREE.CanvasTexture(c)
+  glowTexture.colorSpace = THREE.SRGBColorSpace
+  return glowTexture
 }
 
 export interface MouthOptions {
@@ -139,6 +160,7 @@ interface FilmFx {
   ghost: THREE.Line
   arrows: { show: (draw: number, opacity: number) => void }[]
   ripples: THREE.Mesh[]
+  trail: THREE.Mesh | null
   /** temps déjà simulé pour les bulles d'air */
   airT: number
 }
@@ -241,7 +263,7 @@ export class MouthScene {
 
     const dot = new THREE.SphereGeometry(0.075, 10, 8)
     this.disposables.push(dot)
-    this.particles = new THREE.InstancedMesh(dot, this.mat(COLORS.air, { transparent: true, opacity: 0.85, depthTest: false, emissive: 0x1d5f99 }), 30)
+    this.particles = new THREE.InstancedMesh(dot, this.mat(COLORS.air, { transparent: true, opacity: 0.9, depthTest: false, emissive: 0x0b6fa8 }), 30)
     this.particles.renderOrder = 10
     this.particles.frustumCulled = false
     this.scene.add(this.particles)
@@ -310,6 +332,12 @@ export class MouthScene {
     return this.renderer.domElement
   }
 
+  /** position à l'écran (pixels du cadre) d'un point de la scène */
+  project(x: number, y: number, z: number): { x: number; y: number } {
+    const v = new THREE.Vector3(x, y, z).project(this.camera)
+    return { x: ((v.x + 1) / 2) * this.container.clientWidth, y: ((1 - v.y) / 2) * this.container.clientHeight }
+  }
+
   /** nom des parties, placés à l'écran (pour les dessiner dans la vidéo) */
   projectedLabels(): { text: string; x: number; y: number }[] {
     if (!this.labels.visible) return []
@@ -338,7 +366,11 @@ export class MouthScene {
     this.controls.update()
   }
 
-  private placeCamera({ az, pol, dist, target }: Cam) {
+  /** cadre étroit (téléphone, vidéo verticale) : la caméra recule pour que la coupe tienne */
+  private distScale = 1
+
+  private placeCamera({ az, pol, dist: d, target }: Cam, scale = 1) {
+    const dist = d * scale
     this.controls.target.set(...target)
     this.camera.position.set(
       target[0] + dist * Math.sin(pol) * Math.sin(az),
@@ -439,7 +471,7 @@ export class MouthScene {
       ? film.ripples.map(() => {
           const ring = new THREE.Mesh(
             new THREE.RingGeometry(0.86, 1, 64),
-            new THREE.MeshBasicMaterial({ color: 0xffa31a, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide }),
+            new THREE.MeshBasicMaterial({ color: COLORS.spot, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide }),
           )
           ring.position.set(spot[0], spot[1], spot[2] + 0.1)
           ring.renderOrder = 12
@@ -449,7 +481,18 @@ export class MouthScene {
         })
       : []
 
-    this.fx = { film, rest, target, ghost, arrows, ripples, airT: 0 }
+    // le trajet de l'air, comme une traînée de lumière
+    let trail: THREE.Mesh | null = null
+    if (this.flow) {
+      trail = new THREE.Mesh(
+        new THREE.TubeGeometry(this.flow.curve, 160, 0.1, 8),
+        new THREE.MeshBasicMaterial({ color: COLORS.air, transparent: true, opacity: 0, depthTest: false, depthWrite: false }),
+      )
+      trail.renderOrder = 8
+      this.fxGroup.add(trail)
+    }
+
+    this.fx = { film, rest, target, ghost, arrows, ripples, trail, airT: 0 }
     this.cur = [...rest]
     this.apply()
   }
@@ -535,7 +578,7 @@ export class MouthScene {
     this.t = 1
     this.pose = f.pose
     this.shownPose = f.pose
-    this.placeCamera(camAt(f, t, still))
+    this.placeCamera(camAt(f, t, still), this.distScale)
 
     this.animateSpots(t, keyAt(f.spotKeys, t, ease))
     this.hlK.value = keyAt(f.tongueKeys, t, ease)
@@ -564,7 +607,12 @@ export class MouthScene {
       this.stepAir(H, fx.airT)
       fx.airT += H
     }
-    this.drawAir(keyAt(f.airKeys, t, ease))
+    const air = keyAt(f.airKeys, t, ease)
+    if (fx.trail) {
+      ;(fx.trail.material as THREE.MeshBasicMaterial).opacity = 0.2 * air
+      fx.trail.visible = air > 0.01
+    }
+    this.drawAir(air)
   }
 
   // ------------------------------------------------------------ construction
@@ -752,6 +800,10 @@ export class MouthScene {
     this.camera.aspect = w / h
     // assez loin pour que toute la coupe tienne, même sur un écran étroit
     this.camera.fov = w / h < 0.8 ? 42 : 30
+    // le film est cadré pour un écran large : sur un cadre plus étroit, on recule pour garder
+    // la même largeur de vue (un peu moins, la bouche remplit alors la largeur)
+    const halfW = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * (w / h)
+    this.distScale = Math.min(2.4, Math.max(1, (0.476 / halfW) ** 0.8))
     this.camera.updateProjectionMatrix()
   }
 
@@ -851,10 +903,8 @@ export class MouthScene {
   private clearSpots() {
     for (const o of [...this.spots.children]) {
       this.spots.remove(o)
-      if (o instanceof THREE.Mesh) {
-        o.geometry.dispose()
-        ;(o.material as THREE.Material).dispose()
-      }
+      if (o instanceof THREE.Mesh) o.geometry.dispose()
+      if (o instanceof THREE.Mesh || o instanceof THREE.Sprite) (o.material as THREE.Material).dispose()
     }
     for (const m of this.lipMats) m.emissive.setHex(0)
     for (const v of this.hl.value) v.set(0, 0, 0, 0)
@@ -863,18 +913,18 @@ export class MouthScene {
   private showSpots(p: Pose) {
     this.clearSpots()
     const add = ([x, y, z, r]: Spot, core: boolean) => {
-      const halo = new THREE.Mesh(
-        new THREE.SphereGeometry(r, 24, 16),
-        new THREE.MeshBasicMaterial({ color: COLORS.spot, transparent: true, opacity: 0.4, depthTest: false, depthWrite: false }),
-      )
-      halo.position.set(x, y, z + 0.02)
+      // lueur bleu clair, et un cœur blanc brillant
+      const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow(), color: COLORS.spot, transparent: true, opacity: 0.8, depthTest: false, depthWrite: false }))
+      halo.position.set(x, y, z + 0.3)
       halo.renderOrder = 11
       halo.userData.halo = true
+      halo.userData.size = r * 4
       this.spots.add(halo)
       if (!core) return
-      const dot = new THREE.Mesh(new THREE.SphereGeometry(Math.min(0.11, r * 0.4), 16, 12), new THREE.MeshBasicMaterial({ color: 0xff7a00, depthTest: false }))
+      const dot = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow(), color: 0xffffff, transparent: true, depthTest: false, depthWrite: false }))
       dot.position.copy(halo.position)
       dot.renderOrder = 12
+      dot.userData.size = Math.min(0.55, r * 1.6)
       this.spots.add(dot)
     }
     for (const s of p.spots) add(s, true)
@@ -902,15 +952,17 @@ export class MouthScene {
     const pop = backOut(k)
     for (const o of this.spots.children) {
       o.visible = k > 0.01
+      const size = (o.userData.size as number | undefined) ?? 1
+      const m = (o as THREE.Sprite).material
       if (!o.userData.halo) {
-        o.scale.setScalar(pop)
+        o.scale.setScalar(size * pop * (0.9 + 0.15 * pulse))
+        m.opacity = k
         continue
       }
-      const m = (o as THREE.Mesh).material as THREE.MeshBasicMaterial
-      m.opacity = (0.22 + 0.3 * pulse) * k
-      o.scale.setScalar((0.85 + 0.25 * pulse) * pop)
+      m.opacity = (0.55 + 0.35 * pulse) * k
+      o.scale.setScalar(size * (0.85 + 0.25 * pulse) * pop)
     }
-    if (this.shownPose?.lipHl) for (const m of this.lipMats) m.emissive.setRGB(0.45 * pulse * k, 0.3 * pulse * k, 0)
+    if (this.shownPose?.lipHl) for (const m of this.lipMats) m.emissive.setRGB(0.05 * pulse * k, 0.35 * pulse * k, 0.15 * pulse * k)
   }
 
   /** trajet de l'air pour une position : de la glotte vers la bouche (ou le nez) */

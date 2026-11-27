@@ -97,6 +97,9 @@ test('la page des lettres montre la bouche et la fiche de chaque lettre', async 
   await page.getByRole('button', { name: 'ṣād' }).click()
   await expect(page).toHaveURL(/l=sad/)
   await expect(page.getByTestId('letter-info')).toContainText('incisives du bas')
+  await expect(page.getByTestId('letter-words')).toBeVisible()
+  await expect(page.getByRole('img', { name: 'La pointe de la langue' })).toBeVisible()
+  await page.screenshot({ path: 'test-results/captures/fiche-lettre.png' })
   await expect(page.getByTestId('mouth-3d').locator('canvas')).toBeVisible()
 })
 
@@ -119,6 +122,7 @@ test('l’animation d’une lettre se joue et s’enregistre en vidéo', async (
   // le même film en fichier vidéo, rendu image par image (ici sans carte graphique, donc lent :
   // on vérifie qu'il avance puis on annule ; scripts/render-videos.mjs fait le rendu complet)
   await page.getByRole('button', { name: 'Vidéo', exact: true }).click()
+  await page.getByRole('button', { name: 'Téléphone (vertical)' }).click()
   const progress = page.getByRole('button', { name: 'Annuler l’enregistrement de la vidéo' })
   await expect(progress).toBeVisible()
   await expect.poll(async () => Number((await progress.textContent())?.match(/(\d+) %/)?.[1] ?? 0), { timeout: 30_000 }).toBeGreaterThan(3)

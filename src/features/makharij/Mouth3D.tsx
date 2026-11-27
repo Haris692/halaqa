@@ -1,4 +1,4 @@
-import { Download, Eye, Film as FilmIcon, LoaderCircle, RotateCcw, Rotate3d, Square, Tag } from 'lucide-react'
+import { Download, Eye, Monitor, Smartphone, Film as FilmIcon, LoaderCircle, RotateCcw, Rotate3d, Square, Tag } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMediaQuery } from '@/lib/useMediaQuery'
@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
 import { BEAT_TITLES } from '@/core/makharij/beats'
 import type { Film, FilmStep } from './film'
 import { MouthScene } from './MouthScene'
-import { canRecordVideo, recordFilm, saveBlob } from './record'
+import { canRecordVideo, recordFilm, saveBlob, type Layout } from './record'
 
 /**
  * Commande du film depuis l'extérieur (séance) : `key` change à chaque lecture demandée par
@@ -33,6 +33,7 @@ export default function Mouth3D({ letter, className, compact = false, control }:
   const [localKey, setLocalKey] = useState<number | null>(null)
   const [recording, setRecording] = useState<{ progress: number; abort: AbortController } | null>(null)
   const abortRef = useRef<AbortController | null>(null)
+  const [choosing, setChoosing] = useState(false)
   const played = useRef<number | null>(null)
   const [recordError, setRecordError] = useState(false)
   const reduced = useMediaQuery('(prefers-reduced-motion: reduce)')
@@ -101,7 +102,8 @@ export default function Mouth3D({ letter, className, compact = false, control }:
   const playing = key !== null && step !== null
   const play = () => (control?.play ? control.play() : setLocalKey(Date.now()))
   const stop = () => (control?.stop ? control.stop() : setLocalKey(null))
-  const record = async () => {
+  const record = async (layout: Layout) => {
+    setChoosing(false)
     if (!letter) return
     const abort = new AbortController()
     abortRef.current = abort
@@ -110,11 +112,13 @@ export default function Mouth3D({ letter, className, compact = false, control }:
     try {
       const { blob, ext } = await recordFilm(letter, {
         labels: t('parts', { returnObjects: true }) as Record<string, string>,
-        showLabels: labels,
+        // comme dans les vidéos de tajwīd : pas de noms partout, une seule étiquette vers le point
+        showLabels: false,
+        layout,
         signal: abort.signal,
         onProgress: (progress) => setRecording((r) => (r ? { ...r, progress } : r)),
       })
-      saveBlob(blob, `prononciation-${letter}.${ext}`)
+      saveBlob(blob, `prononciation-${letter}${layout === 'landscape' ? '-ecran' : ''}.${ext}`)
     } catch (e) {
       if (!(e instanceof DOMException && e.name === 'AbortError')) setRecordError(true)
     } finally {
@@ -165,9 +169,21 @@ export default function Mouth3D({ letter, className, compact = false, control }:
               <LoaderCircle className="animate-spin" /> {t('film.recording', { n: Math.round(recording.progress * 100) })}
             </button>
           ) : (
-            <button type="button" className={btn} title={t('film.recordHint')} onClick={() => void record()}>
-              <Download /> {t('film.record')}
-            </button>
+            <>
+              <button type="button" className={btn} title={t('film.recordHint')} aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>
+                <Download /> {t('film.record')}
+              </button>
+              {choosing && (
+                <>
+                  <button type="button" className={cn(btn, 'ring-green-deep')} onClick={() => void record('portrait')}>
+                    <Smartphone /> {t('film.portrait')}
+                  </button>
+                  <button type="button" className={cn(btn, 'ring-green-deep')} onClick={() => void record('landscape')}>
+                    <Monitor /> {t('film.landscape')}
+                  </button>
+                </>
+              )}
+            </>
           ))}
       </div>
       {recordError && <p className="absolute top-14 left-2 z-10 rounded-lg bg-destructive/90 px-3 py-1.5 text-xs text-white">{t('film.recordError')}</p>}
@@ -223,9 +239,9 @@ export default function Mouth3D({ letter, className, compact = false, control }:
         <div className="pointer-events-none absolute right-2 bottom-2 left-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
           <span>{t('drag')}</span>
           <span className="flex flex-wrap gap-3">
-            <Legend color="bg-[#ffc93c]" label={t('legendSpot')} />
-            <Legend color="bg-[#f4b63f] opacity-70" label={t('legendTongue')} />
-            <Legend color="bg-[#4fb0ff]" label={t('legendAir')} />
+            <Legend color="bg-[#22d3ee]" label={t('legendSpot')} />
+            <Legend color="bg-[#22c55e]" label={t('legendTongue')} />
+            <Legend color="bg-[#38bdf8]" label={t('legendAir')} />
           </span>
         </div>
       )}

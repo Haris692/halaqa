@@ -1,4 +1,5 @@
 import { BEATS } from '@/core/makharij/beats'
+import { WORDS } from '@/core/makharij/examples'
 import { letterById, makhrajOf, REGIONS, type Letter } from '@/core/makharij/letters'
 import { poseOf, type Pose } from './poses'
 
@@ -217,7 +218,7 @@ export function filmOf(id: string): Film | null {
       { at: 5.4, kind: 'move', beat: 1, text: beats[0] },
       { at: 8.8, kind: 'touch', beat: 2, text: beats[1] },
       { at: 11.8, kind: 'air', beat: 3, text: beats[2], ...(sub ? { sub } : {}) },
-      { at: 16.0, kind: 'again', text: 'À ton tour : place ta langue comme ceci et prononce la lettre.' },
+      { at: 16.0, kind: 'again', text: WORDS[id] ? 'À ton tour : place ta langue comme ceci et lis ces mots.' : 'À ton tour : place ta langue comme ceci et prononce la lettre.' },
     ],
   }
 }

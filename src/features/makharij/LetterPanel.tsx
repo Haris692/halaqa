@@ -1,6 +1,8 @@
 import { useTranslation } from 'react-i18next'
 import { letterById, lettersByRegion, makhrajOf, REGIONS, regionOf, type Region } from '@/core/makharij/letters'
 import { cn } from '@/lib/utils'
+import { splitWord, WORDS } from '@/core/makharij/examples'
+import { TongueMap, tonguePartOf } from './tongueMap'
 
 /** couleur de chaque zone (pastilles de la grille et de la fiche) */
 export const REGION_TONE: Record<Region, string> = {
@@ -57,6 +59,8 @@ export function LetterInfo({ id, compact = false }: { id: string | null; compact
   if (!letter) return <p className="text-sm text-muted-foreground">{t('pick')}</p>
   const m = makhrajOf(letter)
   const region = REGIONS.find((r) => r.id === regionOf(letter))!
+  const part = tonguePartOf(letter.id)
+  const words = WORDS[letter.id] ?? []
   return (
     <div className="flex flex-col gap-2" data-testid="letter-info">
       <div className="flex items-center gap-3">
@@ -92,6 +96,27 @@ export function LetterInfo({ id, compact = false }: { id: string | null; compact
           {letter.ghunna && <li>• {t('ghunna')}</li>}
         </ul>
       )}
+      {part && <TongueMap part={part} />}
+      {words.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2" data-testid="letter-words">
+          <span className="text-xs text-muted-foreground">{t('examples')}</span>
+          {words.map((w) => (
+            <Word key={w} word={w} />
+          ))}
+        </div>
+      )}
     </div>
+  )
+}
+
+/** un mot du Coran, la lettre travaillée en vert */
+export function Word({ word, className }: { word: string; className?: string }) {
+  const { before, letter, after } = splitWord(word)
+  return (
+    <span lang="ar" dir="rtl" className={cn('rounded-lg bg-muted px-2.5 py-0.5 font-quran text-2xl leading-relaxed', className)}>
+      {before}
+      <span className="text-green-600 dark:text-green-400">{letter}</span>
+      {after}
+    </span>
   )
 }
