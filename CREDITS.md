@@ -35,6 +35,7 @@ Légende : ✓ licence claire · ⚠ à confirmer
 - livekit-client, @livekit/components-react, livekit-server-sdk — Apache 2.0 ; LiveKit (serveur, Apache 2.0 ; LiveKit Cloud : conditions de LiveKit Inc.)
 - three.js (bouche 3D, modèle construit pour Halaqa) — MIT
 - PDF.js (pdfjs-dist, affichage des documents) — Apache 2.0
+- mediabunny (encodage des vidéos MP4 dans le navigateur, https://github.com/Vanilagy/mediabunny) — MPL 2.0
 - Playwright — Apache 2.0 (tests)
 - supabase-js — MIT ; Supabase (service hébergé, conditions d'utilisation de Supabase Inc.)
 - React, React Router, Zustand, i18next, Tailwind CSS, Vite, Vitest, shadcn/ui, Radix UI, Lucide — MIT

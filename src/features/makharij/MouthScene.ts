@@ -26,7 +26,7 @@ import {
   tongueWidth,
   type Tongue,
 } from './anatomy'
-import { camAt, filmOf, stepAt, type Cam, type Film } from './film'
+import { backOut, camAt, filmOf, keyAt, rawAt, smoother, stepAt, type Cam, type Film } from './film'
 import { bend, halfSlab, INCISOR, outline, smoothChain, type Pt } from './geometry'
 import { poseOf, REST, type LipShape, type Pose, type Spot } from './poses'
 
@@ -114,6 +114,8 @@ export interface MouthOptions {
   reducedMotion?: boolean
   /** densité de pixels imposée (enregistrement vidéo) */
   pixelRatio?: number
+  /** pas de boucle d'animation : les images sont dessinées à la demande (renderAt) */
+  manual?: boolean
 }
 
 export interface FilmCallbacks {
@@ -124,10 +126,34 @@ export interface FilmCallbacks {
 
 interface Playing extends FilmCallbacks {
   film: Film
-  time: number
-  next: number
+  /** heure de l'horloge où le film est à t = 0 */
+  start: number
   step: number
 }
+
+/** ce que le film ajoute à la scène */
+interface FilmFx {
+  film: Film
+  rest: State
+  target: State
+  ghost: THREE.Line
+  arrows: { show: (draw: number, opacity: number) => void }[]
+  ripples: THREE.Mesh[]
+  /** temps déjà simulé pour les bulles d'air */
+  airT: number
+}
+
+/** décalage de départ de chaque valeur : la mâchoire part d'abord, puis les lèvres, le voile, la langue */
+const DELAY: number[] = Array.from({ length: TONGUE_N * 2 + 13 }, (_, i) => {
+  if (i < TONGUE_N * 2) return 0.12 // langue
+  const k = i - TONGUE_N * 2
+  if (k === 0 || k === 12) return 0 // mâchoire, gorge
+  if (k <= 8) return 0.04 // lèvres
+  if (k === 9) return 0.08 // voile
+  return 0.12 // creux et largeur de la langue
+})
+const AIR_N = 30
+const freshAir = () => Array.from({ length: AIR_N }, (_, i) => ({ u: i / AIR_N, hold: false }))
 
 export class MouthScene {
   private renderer: THREE.WebGLRenderer
@@ -162,6 +188,9 @@ export class MouthScene {
   private shownPose: Pose | null = null
   private dirty = true
   private playing: Playing | null = null
+  private fx: FilmFx | null = null
+  private fxGroup = new THREE.Group()
+  private hlK = { value: 1 }
   /** appelé juste après chaque image dessinée (pour l'enregistrement vidéo) */
   onRendered: (() => void) | null = null
 
@@ -208,6 +237,7 @@ export class MouthScene {
     this.scene.add(this.tongue)
     this.scene.add(this.spots)
     this.scene.add(this.labels)
+    this.scene.add(this.fxGroup)
 
     const dot = new THREE.SphereGeometry(0.075, 10, 8)
     this.disposables.push(dot)
@@ -215,13 +245,13 @@ export class MouthScene {
     this.particles.renderOrder = 10
     this.particles.frustumCulled = false
     this.scene.add(this.particles)
-    this.air = Array.from({ length: 30 }, (_, i) => ({ u: i / 30, hold: false }))
+    this.air = freshAir()
 
     this.buildLabels()
     this.resize = new ResizeObserver(() => this.fit())
     this.resize.observe(container)
     this.fit()
-    this.renderer.setAnimationLoop(() => this.frame())
+    if (!options.manual) this.renderer.setAnimationLoop(() => this.frame())
   }
 
   // ------------------------------------------------------------ API
@@ -235,31 +265,44 @@ export class MouthScene {
 
   /** Joue le petit film d'une lettre (à partir de `from` secondes, pour qui arrive en cours). */
   play(id: string, callbacks: FilmCallbacks = {}, from = 0): Film | null {
+    const film = this.prepare(id)
+    if (!film) return null
+    this.playing = { ...callbacks, film, start: this.clock.getElapsedTime() - Math.max(0, from), step: -1 }
+    return film
+  }
+
+  /** Prépare le film sans le lancer : renderAt(t) dessine ensuite l'image du temps t. */
+  prepare(id: string): Film | null {
     const film = filmOf(id)
     if (!film) return null
     this.stopFilm(false)
+    this.loadFilm(film)
     this.controls.enabled = false
-    this.playing = { ...callbacks, film, time: 0, next: 0, step: -1 }
-    const start = Math.max(0, Math.min(from, film.duration - 0.5))
-    this.runEvents(start, true)
-    this.playing.time = start
     return film
+  }
+
+  /** Dessine l'image du film au temps t (rendu image par image, pour la vidéo). */
+  renderAt(t: number) {
+    if (!this.fx) return
+    this.applyFilm(t)
+    this.draw()
   }
 
   get isPlaying() {
     return !!this.playing
   }
 
-  /** Arrête le film ; la bouche garde (ou reprend) la position de la lettre. */
+  /** Arrête le film ; la bouche reste sur la position de la lettre. */
   stopFilm(notify = true) {
     const p = this.playing
-    if (!p) return
+    const film = p?.film ?? this.fx?.film
     this.playing = null
+    if (!film) return
+    this.unloadFilm()
     this.controls.enabled = true
     this.controls.update()
-    const pose = poseOf(p.film.letter.id)
-    if (this.pose !== pose) this.go(pose, 0.5)
-    if (notify) p.onEnd?.()
+    this.go(film.pose, 0.5)
+    if (notify) p?.onEnd?.()
   }
 
   /** la toile 3D (pour l'enregistrement) */
@@ -317,44 +360,10 @@ export class MouthScene {
     this.dirty = true
   }
 
-  /** déclenche les moments du film jusqu'au temps `until` (d'un coup si `instant`) */
-  private runEvents(until: number, instant = false) {
-    const p = this.playing!
-    const letterPose = poseOf(p.film.letter.id)
-    while (p.next < p.film.events.length && p.film.events[p.next]!.at <= until) {
-      const e = p.film.events[p.next++]!
-      if (e.do === 'rest') {
-        this.go(REST, 0)
-        this.clearSpots()
-        this.shownPose = REST
-        this.flow = null
-      } else if (e.do === 'hint') {
-        // le point de sortie s'allume avant que la langue bouge
-        this.showSpots(letterPose)
-      } else {
-        this.go(e.do === 'pose' ? letterPose : REST, instant ? 0 : e.dur)
-        if (e.do === 'unpose') this.flow = null
-      }
-    }
-  }
-
-  private advanceFilm(dt: number) {
-    const p = this.playing!
-    p.time += dt
-    this.runEvents(p.time)
-    this.placeCamera(camAt(p.film, p.time, this.options.reducedMotion))
-    const step = stepAt(p.film, p.time)
-    if (step !== p.step) {
-      p.step = step
-      p.onStep?.(step, p.film)
-    }
-    p.onTime?.(Math.min(p.time, p.film.duration), p.film)
-    if (p.time >= p.film.duration) this.stopFilm()
-  }
-
   dispose() {
     this.playing = null
     this.onRendered = null
+    this.unloadFilm()
     this.renderer.setAnimationLoop(null)
     this.resize.disconnect()
     this.controls.dispose()
@@ -370,6 +379,194 @@ export class MouthScene {
     this.labelRenderer.domElement.remove()
   }
 
+  // ------------------------------------------------------------ film
+
+  /** ajoute à la scène ce que le film montre : contour de départ, flèches, ondes, trajet de l'air */
+  private loadFilm(film: Film) {
+    this.unloadFilm()
+    const rest = toState(REST)
+    const target = toState(film.pose)
+    // trajet de l'air calculé sur la position finale
+    this.cur = [...target]
+    this.flow = this.flowPath(film.pose)
+    this.showSpots(film.pose)
+    this.air = freshAir()
+
+    const where = (st: State) => {
+      const jaw = st[S.jaw]!
+      const tongue = Array.from({ length: TONGUE_N }, (_, i) => jawMove([st[i * 2]!, st[i * 2 + 1]!], jaw * jawShare(st[i * 2]!)))
+      const lower = jawMove([4.95 + st[S.lower]!, -0.2 * st[S.lower + 2]! + st[S.lower + 1]!], jaw)
+      const upper: Pt = [5.0 + st[S.upper]!, 0.08 * st[S.upper + 2]! + st[S.upper + 1]!]
+      const a = st[S.velum]!
+      const [vx, vy] = [-0.95 - VELUM_PIVOT[0], 0.8 - VELUM_PIVOT[1]]
+      const velum: Pt = [VELUM_PIVOT[0] + vx * Math.cos(a) - vy * Math.sin(a), VELUM_PIVOT[1] + vx * Math.sin(a) + vy * Math.cos(a)]
+      return { tongue, lower, upper, velum }
+    }
+    const a = where(rest)
+    const b = where(target)
+    const dist = (p: Pt, q: Pt) => Math.hypot(q[0] - p[0], q[1] - p[1])
+
+    // contour de la langue au repos, en pointillés
+    const ghostPts = smoothChain(a.tongue, 64).map(([x, y]) => new THREE.Vector3(x, y, 0.15))
+    const ghost = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(ghostPts),
+      new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 0.16, gapSize: 0.11, transparent: true, depthTest: false, depthWrite: false }),
+    )
+    ghost.computeLineDistances()
+    ghost.renderOrder = 9
+    this.fxGroup.add(ghost)
+
+    // flèches du geste : la partie de la langue qui bouge le plus, les lèvres, le voile
+    const moves: [Pt, Pt][] = []
+    let best = -1
+    let bestD = 0.3
+    a.tongue.forEach((p, i) => {
+      const d = dist(p, b.tongue[i]!)
+      if (d > bestD) [best, bestD] = [i, d]
+    })
+    if (best >= 0) moves.push([a.tongue[best]!, b.tongue[best]!])
+    // les lèvres seulement quand ce sont elles qui travaillent (pas quand la mâchoire bouge un peu)
+    if (film.pose.lipHl || film.pose.lips === 'round') {
+      if (dist(a.lower, b.lower) > 0.12) moves.push([a.lower, b.lower])
+      if (dist(a.upper, b.upper) > 0.12) moves.push([a.upper, b.upper])
+    }
+    if (film.pose.velum === 'down' && dist(a.velum, b.velum) > 0.2) moves.push([a.velum, b.velum])
+    const arrows = moves.slice(0, 3).map(([p, q]) => this.arrow(p, q))
+
+    // ondes au contact
+    const spot = film.pose.spots[0]
+    const ripples = spot
+      ? film.ripples.map(() => {
+          const ring = new THREE.Mesh(
+            new THREE.RingGeometry(0.86, 1, 64),
+            new THREE.MeshBasicMaterial({ color: 0xffa31a, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide }),
+          )
+          ring.position.set(spot[0], spot[1], spot[2] + 0.1)
+          ring.renderOrder = 12
+          ring.visible = false
+          this.fxGroup.add(ring)
+          return ring
+        })
+      : []
+
+    this.fx = { film, rest, target, ghost, arrows, ripples, airT: 0 }
+    this.cur = [...rest]
+    this.apply()
+  }
+
+  private unloadFilm() {
+    for (const o of [...this.fxGroup.children]) {
+      this.fxGroup.remove(o)
+      o.traverse((c) => {
+        if (c instanceof THREE.Mesh || c instanceof THREE.Line) {
+          c.geometry.dispose()
+          ;(c.material as THREE.Material).dispose()
+        }
+      })
+    }
+    this.fx = null
+    this.hlK.value = 1
+  }
+
+  /** flèche courbe qui se dessine de p vers q (tracé de 0 à 1) */
+  private arrow(p: Pt, q: Pt) {
+    let [dx, dy] = [q[0] - p[0], q[1] - p[1]]
+    const len = Math.hypot(dx, dy) || 1
+    ;[dx, dy] = [dx / len, dy / len]
+    // une flèche trop courte ne se voit pas : on la fait partir un peu plus loin
+    const L = Math.max(len, 0.7)
+    const start = new THREE.Vector3(q[0] - dx * L, q[1] - dy * L, 0.4)
+    const end = new THREE.Vector3(q[0] - dx * 0.12, q[1] - dy * 0.12, 0.4)
+    const bulge = 0.18 * L
+    const ctrl = new THREE.Vector3((start.x + end.x) / 2 - dy * bulge, (start.y + end.y) / 2 + dx * bulge, 0.4)
+    const curve = new THREE.QuadraticBezierCurve3(start, ctrl, end)
+    const SEG = 48
+    const RAD = 10
+    const group = new THREE.Group()
+    const mat = (color: number) => new THREE.MeshBasicMaterial({ color, transparent: true, depthTest: false, depthWrite: false })
+    const outline = new THREE.Mesh(new THREE.TubeGeometry(curve, SEG, 0.075, RAD), mat(0x0b3d26))
+    const line = new THREE.Mesh(new THREE.TubeGeometry(curve, SEG, 0.045, RAD), mat(0x4ade80))
+    const head = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.4, 20), mat(0x4ade80))
+    const headOut = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.5, 20), mat(0x0b3d26))
+    outline.renderOrder = 13
+    headOut.renderOrder = 13
+    line.renderOrder = 14
+    head.renderOrder = 14
+    group.add(outline, line, headOut, head)
+    this.fxGroup.add(group)
+    const up = new THREE.Vector3(0, 1, 0)
+    const tan = new THREE.Vector3()
+    return {
+      show: (draw: number, opacity: number) => {
+        group.visible = opacity > 0.01 && draw > 0.02
+        if (!group.visible) return
+        const n = Math.max(1, Math.round(draw * SEG)) * RAD * 6
+        outline.geometry.setDrawRange(0, n)
+        line.geometry.setDrawRange(0, n)
+        const u = Math.min(1, Math.max(0.02, draw))
+        const tip = curve.getPointAt(u)
+        curve.getTangentAt(u, tan).normalize()
+        for (const h of [head, headOut]) {
+          h.position.copy(tip).addScaledVector(tan, -0.12)
+          h.quaternion.setFromUnitVectors(up, tan)
+          h.scale.setScalar(backOut(Math.min(1, draw * 4)))
+        }
+        for (const m of [outline, line, head, headOut]) (m.material as THREE.MeshBasicMaterial).opacity = opacity
+      },
+    }
+  }
+
+  /** met toute la scène dans l'état du film au temps t */
+  private applyFilm(t: number) {
+    const fx = this.fx!
+    const f = fx.film
+    const still = !!this.options.reducedMotion
+    const ease = still ? (x: number) => (x < 0.5 ? 0 : 1) : smoother
+    // la position : chaque partie part un peu après l'autre (la mâchoire, puis la langue)
+    const r = rawAt(f.poseKeys, t)
+    const state = fx.rest.map((v, i) => {
+      const w = still ? (r < 0.5 ? 0 : 1) : smoother((r - DELAY[i]!) / 0.88)
+      return v + (fx.target[i]! - v) * w
+    })
+    if (state.some((v, i) => Math.abs(v - this.cur[i]!) > 1e-6)) {
+      this.cur = state
+      this.apply()
+    }
+    this.t = 1
+    this.pose = f.pose
+    this.shownPose = f.pose
+    this.placeCamera(camAt(f, t, still))
+
+    this.animateSpots(t, keyAt(f.spotKeys, t, ease))
+    this.hlK.value = keyAt(f.tongueKeys, t, ease)
+    const ghost = keyAt(f.ghostKeys, t, ease)
+    ;(fx.ghost.material as THREE.LineDashedMaterial).opacity = 0.9 * ghost
+    fx.ghost.visible = ghost > 0.01
+    const draw = keyAt(f.arrowDrawKeys, t, still ? () => 1 : (x) => 1 - (1 - x) ** 3)
+    const vis = keyAt(f.arrowKeys, t, ease)
+    for (const a of fx.arrows) a.show(draw, vis)
+    const spot = f.pose.spots[0]
+    fx.ripples.forEach((ring, i) => {
+      const age = t - f.ripples[i]!
+      ring.visible = !!spot && age >= 0 && age < 1.2 && !still
+      if (!ring.visible) return
+      const k = age / 1.2
+      ring.scale.setScalar(spot![3] * (1 + 3.2 * (1 - (1 - k) ** 3)))
+      ;(ring.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - k) ** 1.5
+    })
+    // bulles d'air : simulées à pas fixe, donc identiques à chaque rendu
+    if (t < fx.airT - 1e-6) {
+      this.air = freshAir()
+      fx.airT = 0
+    }
+    const H = 1 / 120
+    while (fx.airT + H <= t) {
+      this.stepAir(H, fx.airT)
+      fx.airT += H
+    }
+    this.drawAir(keyAt(f.airKeys, t, ease))
+  }
+
   // ------------------------------------------------------------ construction
 
   /** partie de la langue qui travaille : jusqu'à 3 taches dorées calculées au pixel près */
@@ -378,11 +575,12 @@ export class MouthScene {
     const m = this.mat(COLORS.tongue.getHex(), { roughness })
     m.onBeforeCompile = (shader) => {
       shader.uniforms.uHl = this.hl
+      shader.uniforms.uHlK = this.hlK
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vPos;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPos = position;')
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vPos;\nuniform vec4 uHl[3];')
+        .replace('#include <common>', '#include <common>\nvarying vec3 vPos;\nuniform vec4 uHl[3];\nuniform float uHlK;')
         .replace(
           '#include <color_fragment>',
           `#include <color_fragment>
@@ -390,7 +588,7 @@ export class MouthScene {
           for (int i = 0; i < 3; i++) {
             if (uHl[i].w > 0.0) { vec3 d = vPos - uHl[i].xyz; k = max(k, exp(-dot(d, d) / (uHl[i].w * uHl[i].w))); }
           }
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${COLORS.tongueHl.r.toFixed(3)}, ${COLORS.tongueHl.g.toFixed(3)}, ${COLORS.tongueHl.b.toFixed(3)}), smoothstep(0.25, 0.75, k) * 0.9);`,
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${COLORS.tongueHl.r.toFixed(3)}, ${COLORS.tongueHl.g.toFixed(3)}, ${COLORS.tongueHl.b.toFixed(3)}), smoothstep(0.25, 0.75, k) * 0.9 * uHlK);`,
         )
     }
     return m
@@ -557,11 +755,30 @@ export class MouthScene {
     this.camera.updateProjectionMatrix()
   }
 
+  private draw() {
+    this.renderer.render(this.scene, this.camera)
+    this.labelRenderer.render(this.scene, this.camera)
+    this.onRendered?.()
+  }
+
   private frame() {
-    // pendant un film, on suit l'horloge réelle (la vidéo garde sa durée même si l'appareil rame)
-    const dt = Math.min(this.playing ? 0.25 : 0.05, this.clock.getDelta())
+    const dt = Math.min(0.05, this.clock.getDelta())
     const time = this.clock.elapsedTime
-    if (this.playing) this.advanceFilm(dt)
+    const p = this.playing
+    if (p) {
+      // le film suit l'horloge réelle : chaque image montre le bon moment, même si l'appareil rame
+      const t = time - p.start
+      this.applyFilm(Math.min(t, p.film.duration))
+      const step = stepAt(p.film, t)
+      if (step !== p.step) {
+        p.step = step
+        p.onStep?.(step, p.film)
+      }
+      p.onTime?.(Math.min(t, p.film.duration), p.film)
+      this.draw()
+      if (t >= p.film.duration) this.stopFilm()
+      return
+    }
     if (this.t < 1) {
       this.t = Math.min(1, this.t + dt / this.dur)
       const e = this.t < 0.5 ? 4 * this.t ** 3 : 1 - (-2 * this.t + 2) ** 3 / 2
@@ -579,11 +796,12 @@ export class MouthScene {
       for (const a of this.air) a.hold = false
     }
     this.animateSpots(time)
-    this.animateAir(dt, time)
-    if (!this.playing) this.controls.update()
-    this.renderer.render(this.scene, this.camera)
-    this.labelRenderer.render(this.scene, this.camera)
-    this.onRendered?.()
+    if (this.flow && this.t >= 1) {
+      this.stepAir(dt, time)
+      this.drawAir(1)
+    } else this.particles.count = 0
+    this.controls.update()
+    this.draw()
   }
 
   /** applique la position courante (interpolée) aux pièces mobiles */
@@ -678,15 +896,21 @@ export class MouthScene {
     }
   }
 
-  private animateSpots(time: number) {
+  /** halo qui pulse ; k (0 → 1) le fait apparaître avec un petit rebond */
+  private animateSpots(time: number, k = 1) {
     const pulse = this.options.reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(time * 4)
+    const pop = backOut(k)
     for (const o of this.spots.children) {
-      if (!o.userData.halo) continue
+      o.visible = k > 0.01
+      if (!o.userData.halo) {
+        o.scale.setScalar(pop)
+        continue
+      }
       const m = (o as THREE.Mesh).material as THREE.MeshBasicMaterial
-      m.opacity = 0.22 + 0.3 * pulse
-      o.scale.setScalar(0.85 + 0.25 * pulse)
+      m.opacity = (0.22 + 0.3 * pulse) * k
+      o.scale.setScalar((0.85 + 0.25 * pulse) * pop)
     }
-    if (this.shownPose?.lipHl) for (const m of this.lipMats) m.emissive.setRGB(0.45 * pulse, 0.3 * pulse, 0)
+    if (this.shownPose?.lipHl) for (const m of this.lipMats) m.emissive.setRGB(0.45 * pulse * k, 0.3 * pulse * k, 0)
   }
 
   /** trajet de l'air pour une position : de la glotte vers la bouche (ou le nez) */
@@ -777,29 +1001,37 @@ export class MouthScene {
     return { curve, stopAt, lateral }
   }
 
-  private animateAir(dt: number, time: number) {
-    const m = new THREE.Matrix4()
+  /** fait avancer les bulles d'air de dt secondes */
+  private stepAir(dt: number, time: number) {
     const flow = this.flow
-    if (!flow || this.t < 1) {
-      this.particles.count = 0
-      return
-    }
-    this.particles.count = this.air.length
+    if (!flow) return
     const speed = this.options.reducedMotion ? 0.12 : 0.28
     // lettres « fortes » : l'air s'accumule au point de sortie, puis part d'un coup
     const holding = flow.stopAt !== null && time % 2.4 < 1.5
-    const q = new THREE.Vector3()
     this.air.forEach((a, i) => {
       const next = a.u + speed * dt
       if (holding && a.u <= flow.stopAt! && next > flow.stopAt! - 0.004) a.u = flow.stopAt! - 0.004 * ((i * 7) % 5)
       else a.u = next >= 1 ? next - 1 : next
+    })
+  }
+
+  /** place les bulles ; k (0 → 1) les fait apparaître ou disparaître */
+  private drawAir(k: number) {
+    const flow = this.flow
+    if (!flow || k <= 0.01) {
+      this.particles.count = 0
+      return
+    }
+    this.particles.count = this.air.length
+    const m = new THREE.Matrix4()
+    const q = new THREE.Vector3()
+    this.air.forEach((a, i) => {
       flow.curve.getPointAt(a.u, q)
       if (flow.lateral && a.u > flow.lateral[0] && a.u < flow.lateral[1]) q.z = -1.25 * Math.sin(((a.u - flow.lateral[0]) / (flow.lateral[1] - flow.lateral[0])) * Math.PI)
-      const fade = Math.min(1, a.u * 12, (1 - a.u) * 8)
+      const fade = Math.min(1, a.u * 12, (1 - a.u) * 8) * k
       m.makeScale(fade, fade, fade).setPosition(q)
       this.particles.setMatrixAt(i, m)
     })
     this.particles.instanceMatrix.needsUpdate = true
-
   }
 }

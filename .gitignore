@@ -13,3 +13,4 @@ playwright-report/
 # Retéléchargés par scripts/import-quran-data (licences à confirmer, cf. docs/architecture.md)
 public/audio/
 public/fonts/
+videos/

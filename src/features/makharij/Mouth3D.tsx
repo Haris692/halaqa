@@ -3,9 +3,10 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { cn } from '@/lib/utils'
+import { BEAT_TITLES } from '@/core/makharij/beats'
 import type { Film, FilmStep } from './film'
 import { MouthScene } from './MouthScene'
-import { recordFilm, saveBlob, videoFormat } from './record'
+import { canRecordVideo, recordFilm, saveBlob } from './record'
 
 /**
  * Commande du film depuis l'extérieur (séance) : `key` change à chaque lecture demandée par
@@ -35,7 +36,7 @@ export default function Mouth3D({ letter, className, compact = false, control }:
   const played = useRef<number | null>(null)
   const [recordError, setRecordError] = useState(false)
   const reduced = useMediaQuery('(prefers-reduced-motion: reduce)')
-  const canRecord = !compact && !control && videoFormat() !== null
+  const canRecord = !compact && !control && canRecordVideo()
 
   const key = control ? control.key : localKey
   const canCommand = !control || !!control.play
@@ -173,23 +174,43 @@ export default function Mouth3D({ letter, className, compact = false, control }:
 
       {current && (
         <div className="pointer-events-none absolute inset-0 z-10" data-testid="film-caption">
-          {current.ar && (
+          {(current.kind === 'title' || current.kind === 'again') && (
             <div
-              key={`ar-${step!.index}`}
+              key={`ar-${current.kind}`}
               className={cn(
-                'absolute left-3 flex items-center justify-center rounded-2xl bg-green-deep font-quran text-white shadow-lg duration-500 animate-in fade-in zoom-in-90',
+                'absolute left-3 flex items-center justify-center rounded-2xl bg-green-deep font-quran text-white shadow-lg duration-700 animate-in fade-in zoom-in-75',
                 compact ? 'top-14 size-16 text-4xl' : 'top-14 size-24 text-6xl sm:size-28 sm:text-7xl',
               )}
               dir="rtl"
             >
-              <span className="translate-y-[0.08em]">{current.ar}</span>
+              <span className="translate-y-[0.08em]">{step!.film.letter.char}</span>
             </div>
+          )}
+          {current.beat && (
+            <ol className={cn('absolute inset-x-0 flex justify-center gap-1.5 duration-500 animate-in fade-in', 'top-14')} aria-label={t('film.steps')}>
+              {BEAT_TITLES.map((title, k) => (
+                <li
+                  key={title}
+                  aria-current={k + 1 === current.beat ? 'step' : undefined}
+                  className={cn(
+                    'flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold shadow-sm ring-1 transition-colors duration-500',
+                    k + 1 === current.beat ? 'bg-green-deep text-white ring-green-deep' : k + 1 < (current.beat ?? 0) ? 'bg-card/95 text-green-deep ring-green-soft' : 'bg-card/90 text-muted-foreground ring-border',
+                  )}
+                >
+                  <span className="flex size-4 items-center justify-center rounded-full bg-current/15 text-[10px]">{k + 1 < (current.beat ?? 0) ? '✓' : k + 1}</span>
+                  {title}
+                </li>
+              ))}
+            </ol>
           )}
           <div
             key={`t-${step!.index}`}
             className={cn('absolute inset-x-3 rounded-2xl border-l-4 border-gold bg-card/95 text-foreground shadow-lg duration-500 animate-in fade-in slide-in-from-bottom-4', compact ? 'bottom-3 px-3 py-2' : 'bottom-4 px-4 py-3')}
           >
-            <p className={cn('font-semibold text-balance', current.kind === 'title' ? (compact ? 'text-lg' : 'text-2xl') : compact ? 'text-sm' : 'text-base sm:text-lg')}>{current.text}</p>
+            <p className={cn('flex items-start gap-2 font-semibold text-balance', current.kind === 'title' ? (compact ? 'text-lg' : 'text-2xl') : compact ? 'text-sm' : 'text-base sm:text-lg')}>
+              {current.beat && <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-green-deep text-xs text-white">{current.beat}</span>}
+              <span>{current.text}</span>
+            </p>
             {current.sub && <p className={cn('mt-0.5 text-green-deep', compact ? 'text-xs' : 'text-sm')}>{current.sub}</p>}
           </div>
           <div className="absolute inset-x-0 bottom-0 h-1 bg-green-deep/15">
